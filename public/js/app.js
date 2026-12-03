@@ -64,9 +64,9 @@ function tarjeta(t) {
   </article>`;
 }
 function render() {
-  const titles = {activos:['Novedades','Las últimas 10 actualizaciones de toda la pizarra, de la más reciente a la más antigua.'],gestiones:['Gestiones','Elige una temática para consultar sus trámites y registrar gestiones.'],favoritos:['Tus favoritos','Los proyectos que sigues en este navegador.'],avisos:['Centro de avisos','Compromisos y trámites que necesitan atención.'],historico:['Histórico','Trámites cerrados y su historial completo.']};
+  const titles = {activos:'Novedades',gestiones:'Gestiones',favoritos:'Favoritos',avisos:'Avisos',historico:'Histórico'};
   const title = titles[S.vista] || titles.activos;
-  $('viewTitle').textContent = title[0]; $('viewDescription').textContent = title[1];
+  $('viewTitle').textContent = title;
   const visibles = S.tramites;
   $('summary').hidden = S.loading || !!S.error || !['favoritos'].includes(S.vista);
   $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
@@ -98,7 +98,6 @@ function render() {
       main.innerHTML=cards.length?cards.map(({tema,items},i)=>h`<button class="theme-card" data-pick-theme="${tema}"><span class="theme-number">${String(i+1).padStart(2,'0')}</span><h2>${tema}</h2><span>${items.length} ${items.length===1?'trámite':'trámites'}</span><span class="theme-arrow" aria-hidden="true">→</span></button>`).join(''):'<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
     }else{
       $('viewTitle').textContent=S.f.tematica;
-      $('viewDescription').textContent='Trámites de esta temática. Abre uno para consultar su historial o registrar una gestión.';
       main.innerHTML=h`<div class="theme-breadcrumb"><button class="btn" data-all-themes>← Todas las temáticas</button><strong>${S.f.tematica}</strong></div>`+(list.length?list.map(tarjeta).join(''):'<div class="vacio">No hay trámites que coincidan con los filtros.</div>');
     }
     return;
@@ -133,7 +132,7 @@ function formImportar() {
   let rows = null, guardando = false;
   const saved = new Set(), uploaded = new Map(), versions = new Map();
   abrirDlg(h`<form class="dlg form" id="fImportar"><div class="dlg-head"><h2 id="dlgTitulo">Importar gestiones</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div>
-    <p class="hint">Seleccione el JSON preparado con asistencia de IA y sus documentos. Revise cada propuesta antes de confirmar. Se guardará con su nombre: ${S.usuario}. El lote se procesa en orden; si algo falla, las gestiones ya confirmadas se conservan.</p>
+    <p class="hint">Revise las gestiones antes de confirmar la importación.</p>
     <button class="btn" type="button" id="exportCatalog">Descargar catálogo para ChatGPT</button>
     <label>Archivo de gestiones (JSON, máximo 2 MB)<input name="json" type="file" accept=".json,application/json" required></label>
     <label>Documentos mencionados en el JSON<input name="archivos" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx"></label>
@@ -213,7 +212,7 @@ window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault
 
 /* ---------- acceso ---------- */
 function pedirCodigo(msg = '') {
-  abrirDlg(h`<form class="dlg form" id="fLogin"><h2 id="dlgTitulo">Acceso</h2><p class="hint">Ingrese el código de acceso que le entregó la Subsecretaría. No necesita cuenta de Google, GitHub ni Claude.</p>
+  abrirDlg(h`<form class="dlg form" id="fLogin"><h2 id="dlgTitulo">Acceso</h2><p class="hint">Ingrese su código de editor.</p>
     <label>Código<input name="code" autocomplete="one-time-code" autocapitalize="characters" required autofocus></label><p class="err" role="alert">${msg}</p>
     <div class="acciones"><button class="btn pri" type="submit">Entrar</button></div></form>`);
   $('fLogin').addEventListener('submit', async (e) => { e.preventDefault(); const b = e.submitter; b.disabled = true;
@@ -230,16 +229,15 @@ async function abrirDetalle(id, { desdeHash = false } = {}) {
 function pintarDetalle(d) {
   const t = d.tramite, v = L.vencimiento(t, S.hoy), cierre = t.estado === 'Completado';
   const g = d.gestiones.map((x) => h`<li><div class="h">${raw(x.tipo !== 'gestion' ? h`<span class="tag">${{ creacion: 'Alta', rectificacion: 'Rectificación', reapertura: 'Reapertura' }[x.tipo] || x.tipo}</span>` : '')}Gestión: ${L.fmtFecha(x.fechaGestion)}${x.fechaEnvio ? ' · Envío: ' + L.fmtFecha(x.fechaEnvio) : ''} · Registro: ${L.fmtRegistro(x.fechaRegistro)} · ${x.autor}${x.departamento ? ' (' + x.departamento + ')' : ''}</div>
-    <p>${x.texto}</p><div class="h">Estado: <span class="est ${L.claseEstado(x.estado)}">${x.estado || '—'}</span>${x.origen ? ' · ' + x.origen : ''} ${raw(puedeEditar() && (x.tipo === 'gestion' || x.tipo === 'creacion') ? h`<button class="link" data-rect="${x.id}">Rectificar</button>` : '')}</div>
+    <p>${x.texto}</p><div class="h">Estado: <span class="est ${L.claseEstado(x.estado)}">${x.estado || '—'}</span> ${raw(puedeEditar() && (x.tipo === 'gestion' || x.tipo === 'creacion') ? h`<button class="link" data-rect="${x.id}">Rectificar</button>` : '')}</div>
     ${raw(x.proximaAccion || x.fechaCompromiso ? h`<div class="h">Compromiso: ${x.proximaAccion || '—'}${x.proximaResponsable ? ' → ' + x.proximaResponsable : ''}${x.fechaCompromiso ? ' · para el ' + L.fmtFecha(x.fechaCompromiso) : ''}</div>` : '')}
     ${raw(L.safeUrl(x.enlace) ? h`<div class="h">Enlace: <a href="${L.safeUrl(x.enlace)}" target="_blank" rel="noopener noreferrer">${x.enlace}</a></div>` : '')}
-    ${raw(x.anexos.map((a) => a.disponible ? h`<div class="h">📎 <button class="link" data-anexo="${a.id}" data-nombre="${a.nombre}">${a.nombre}</button> (${Math.round(a.size / 1024)} KB)</div>` : h`<div class="h">📎 ${a.nombre} — ${a.estado === 'pendiente_recuperacion' ? 'pendiente de migrar a Drive' : 'disponible solo para editores'}</div>`).join(''))}</li>`).join('');
+    ${raw(x.anexos.map((a) => a.disponible ? h`<div class="h">📎 <button class="link" data-anexo="${a.id}" data-nombre="${a.nombre}">${a.nombre}</button> (${Math.round(a.size / 1024)} KB)</div>` : h`<div class="h">📎 ${a.nombre} — ${a.estado === 'pendiente_recuperacion' ? 'Archivo no disponible' : 'disponible solo para editores'}</div>`).join(''))}</li>`).join('');
   $('detCuerpo').innerHTML = h`<div class="dlg">
     <div><span class="est ${L.claseEstado(t.estado)}">${t.estado}</span> <button class="star" id="stDet" aria-pressed="${S.favs.has(t.id)}" aria-label="Favorito">${S.favs.has(t.id) ? '★' : '☆'}</button></div>
     <dl class="kv"><dt>Temática</dt><dd>${t.tematica}</dd><dt>Área</dt><dd>${t.area || '—'}${t.subseccion ? ' · ' + t.subseccion : ''}</dd><dt>Responsable</dt><dd>${t.responsable || '—'}</dd><dt>Avance</dt><dd>${L.avanceTexto(t)}</dd>
       <dt>Próxima acción</dt><dd>${t.proximaAccion || '—'}${t.proximaResponsable ? ' (' + t.proximaResponsable + ')' : ''}</dd><dt>Compromiso</dt><dd>${t.fechaCompromiso ? L.fmtFecha(t.fechaCompromiso) : '—'} ${raw(t.fechaCompromiso ? `· ${L.esc(v.texto)}` : '')}</dd>
       <dt>Actualizado</dt><dd>${L.fmtRegistro(t.actualizadoEn)} · ${t.actualizadoPor || '—'}</dd>${cierre ? h`<dt>Cerrado</dt><dd>${L.fmtFecha(t.cerradoEn)}</dd>` : ''}</dl>
-    ${raw(t.revision ? h`<p class="hint">⚠ Pendiente de revisión: ${t.revision}</p>` : '')}
     <h3>Situación actual</h3><p class="sit-full">${t.situacion || '—'}</p>
     <div class="acciones"><button class="btn" id="btnNotif">${notificaTramite(t.id) ? '🔔 Dejar de avisarme' : '🔕 Avisarme de este trámite'}</button>
       ${puedeEditar() ? raw((cierre ? '<button class="btn pri" id="btnReabrir">Reabrir</button>' : '<button class="btn pri" id="btnGest">Registrar gestión</button>') + '<button class="btn" id="btnEditar">Editar datos</button>') : ''}</div>
@@ -281,7 +279,7 @@ function formGestion(t) {
   if (!puedeEditar()) return;
   const abierto = S.tramites.filter(L.esActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), op = L.nuevoOpId(), subidos = new Map();
   abrirDlg(h`<form class="dlg form" novalidate><div class="dlg-head"><h2 id="dlgTitulo">Registrar gestión</h2><button type="button" class="btn" data-cerrar>Cancelar</button></div>
-    ${raw(t ? h`<p><strong>${t.nombre}</strong><br><span class="hint">Estado actual: ${t.estado}. Se conserva si no lo cambia.</span></p><input type="hidden" name="tramite" value="${t.id}">`
+    ${raw(t ? h`<p><strong>${t.nombre}</strong><br><span class="hint">Estado: ${t.estado}</span></p><input type="hidden" name="tramite" value="${t.id}">`
       : h`<label>Trámite<select name="tramite" required><option value="">Seleccione…</option>${raw(abierto.map((x) => h`<option value="${x.id}">${x.nombre}</option>`).join(''))}</select></label>`)}
     <label>Gestión realizada<textarea name="texto" rows="4" required maxlength="4000"></textarea></label>
     <label>Fecha de la gestión<input type="date" name="fechaGestion" value="${S.hoy}" required></label>
@@ -394,7 +392,7 @@ function panelPush() {
       <div class="acciones"><button type="button" class="btn" id="pFav">Avisar solo de mis favoritos</button><button type="button" class="btn" id="pTodos">Avisar de todos los activos</button></div>` : '')}
     <div class="err-glob" role="alert"></div>
     <div class="acciones">${raw(S.push ? '<button class="btn bad" type="button" id="pOff">Desactivar</button><button class="btn pri" type="submit">Guardar preferencias</button>' : sup ? '<button class="btn pri" type="button" id="pOn">Activar en este dispositivo</button>' : '')}</div>
-    <p class="hint">Si cambia el dominio de la pizarra deberá volver a activar las notificaciones. La entrega no es a hora exacta y depende del sistema del teléfono. La notificación no muestra datos del trámite en la pantalla bloqueada.</p></form>`);
+    </form>`);
   const fm = $('fPush');
   const leer = () => ({ ...S.push.prefs, vencidos: fm.vencidos.checked, proximos: fm.proximos.checked, sinActualizar: fm.sinActualizar.checked, nuevas: fm.nuevas.checked, ...Object.fromEntries(['diasAnticipacion', 'diasSinActualizar', 'silencioDesde', 'silencioHasta', 'horaEnvio'].map((k) => [k, Number(fm[k].value)])) });
   const run = (fn, ok) => async (e) => { e.target.disabled = true; try { await fn(); toast(ok); panelPush(); render(); } catch (er) { toast(errMsg(er), true); e.target.disabled = false; } };
