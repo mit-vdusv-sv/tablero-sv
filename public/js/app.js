@@ -24,7 +24,7 @@ async function cargar({ silencioso = false, abrirHash = false } = {}) {
   try {
     const d = await api.call('snapshot', { rev: S.rev });
     if (!d.unchanged) { S.tramites = d.tramites; S.tematicas = d.tematicas; S.rev = d.rev; S.anexosPublicos = d.anexosPublicos; }
-    S.hoy = d.hoy || L.hoyGye(); if (d.rol) { S.rol = d.rol; S.usuario = d.usuario; }
+    gestionCache.clear(); S.hoy = d.hoy || L.hoyGye(); if (d.rol) { S.rol = d.rol; S.usuario = d.usuario; }
     S.loading = false; S.error = null; pintarSesion(); opcionesFiltros(); render();
     if (abrirHash && location.hash.startsWith('#/tramite/')) abrirDetalle(decodeURIComponent(location.hash.slice(10)), { desdeHash: true });
   } catch (e) {
@@ -36,7 +36,7 @@ async function cargar({ silencioso = false, abrirHash = false } = {}) {
 function pintarSesion() {
   $('btnImportar').hidden = !puedeEditar();
   const chip = $('rolChip'); chip.hidden = !S.rol; chip.textContent = S.rol ? `${S.usuario} · ${S.rol}` : '';
-  const b = $('btnSalir'); b.hidden = !api.token && !cfg.CONSULTA_PUBLICA; b.textContent = api.token ? '⎋' : '🔑'; b.setAttribute('aria-label', api.token ? 'Cerrar sesión' : 'Ingresar como editor'); $('fab').hidden = !puedeEditar();
+  const b = $('btnSalir'); b.hidden = !api.token && !cfg.CONSULTA_PUBLICA; b.innerHTML = `<svg class="nav-icon" aria-hidden="true"><use href="#${api.token ? "i-exit" : "i-key"}"/></svg>`; b.title = api.token ? "Cerrar sesión" : "Ingresar como editor"; b.setAttribute('aria-label', api.token ? 'Cerrar sesión' : 'Ingresar como editor'); $('fab').hidden = !puedeEditar();
 }
 
 /* ---------- listado ---------- */
@@ -64,7 +64,7 @@ function tarjeta(t) {
   </article>`;
 }
 function render() {
-  const titles = {activos:['Seguimiento ejecutivo','Situación actual, responsables y próximos pasos.'],gestiones:['Gestiones del equipo','Consulta las últimas gestiones y registra novedades en cada trámite.'],favoritos:['Tus favoritos','Los proyectos que sigues en este navegador.'],avisos:['Centro de avisos','Compromisos y trámites que necesitan atención.'],historico:['Histórico','Trámites cerrados y su historial completo.']};
+  const titles = {activos:['Seguimiento ejecutivo','Situación actual, responsables y próximos pasos.'],gestiones:['Bitácora de gestiones','Selecciona un trámite para consultar cada actualización, su fecha y su autor.'],favoritos:['Tus favoritos','Los proyectos que sigues en este navegador.'],avisos:['Centro de avisos','Compromisos y trámites que necesitan atención.'],historico:['Histórico','Trámites cerrados y su historial completo.']};
   const title = titles[S.vista] || titles.activos;
   $('viewTitle').textContent = title[0]; $('viewDescription').textContent = title[1];
   const visibles = S.tramites.filter(t => S.ocultos || !t.oculto);
@@ -85,14 +85,33 @@ function render() {
   const base = { vista: S.vista, favs: S.favs, incluirOcultos: S.ocultos }, list = L.filtrar(S.tramites, { ...base, ...S.f }), total = L.filtrar(S.tramites, base).length;
   $('contador').textContent = L.filtrosActivos(S.f) ? `Mostrando ${list.length} de ${total}` : `${total} ${total === 1 ? 'trámite' : 'trámites'}`;
   if (S.vista === 'gestiones') {
-    main.innerHTML = list.length ? list.sort((a,b)=>(b.ultimaGestion||'').localeCompare(a.ultimaGestion||'')).map(t=>h`<article class="operation-row"><div class="operation-date">${L.fmtFecha(t.ultimaGestion)}</div><div class="operation-content"><button class="open" data-open="${t.id}"><h2>${t.nombre}</h2></button><div class="meta">${t.tematica} · ${t.responsable || 'Sin responsable'}</div><p class="sit">${t.situacion || 'Sin gestión registrada'}</p></div><div class="operation-actions"><span class="est ${L.claseEstado(t.estado)}">${t.estado}</span><button class="btn" data-open="${t.id}">Ver historial</button>${raw(puedeEditar()?h`<button class="btn pri" data-register="${t.id}">Registrar gestión</button>`:'')}</div></article>`).join('') : '<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
+
+    const selected = list.find(t=>t.id===gestionSeleccionada) || list[0];
+    gestionSeleccionada = selected?.id || '';
+    main.innerHTML = selected ? h`<section class="gestion-picker"><label>Trámite<select id="gestionTramite">${raw(list.map(t=>h`<option value="${t.id}" ${raw(t.id===selected.id?'selected':'')}>${t.nombre}</option>`).join(''))}</select></label><div class="acciones"><button class="btn" data-open="${selected.id}">Ver ficha y anexos</button>${raw(puedeEditar()?h`<button class="btn pri" data-register="${selected.id}">Registrar gestión</button>`:'')}</div></section><section id="gestionTimeline" aria-live="polite"><p class="estado">Cargando bitácora…</p></section>` : '<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
+    if(selected) pintarBitacora(selected.id);
     return;
   }
   main.innerHTML = list.length ? list.map(tarjeta).join('') : S.vista === 'favoritos' && !total ? '<div class="vacio">Aún no tiene favoritos. Toque ☆ en un trámite para fijarlo aquí. Los favoritos se guardan solo en este navegador.</div>' : `<div class="vacio">Ningún trámite coincide.${L.filtrosActivos(S.f) ? ' Pruebe «Limpiar filtros».' : ''}</div>`;
 }
 
+
+let gestionSeleccionada = '';
+const gestionCache = new Map();
+async function pintarBitacora(id) {
+  try {
+    let pending = gestionCache.get(id);
+    if(!pending){pending=api.call('detalle',{id});gestionCache.set(id,pending);}
+    const d=await pending;
+    if(S.vista!=='gestiones'||gestionSeleccionada!==id)return;
+    const rows=[...d.gestiones].sort((a,b)=>(b.fechaRegistro||b.fechaGestion||'').localeCompare(a.fechaRegistro||a.fechaGestion||''));
+    $('gestionTimeline').innerHTML=h`<div class="bitacora-heading"><h3>${rows.length} actualizaciones</h3><span class="meta">Más recientes primero · orden de registro</span></div><ol class="bitacora">${raw(rows.map(x=>h`<li><div class="meta">${L.fmtRegistro(x.fechaRegistro)} · ${x.autor||'Sin autor'}${x.departamento?' · '+x.departamento:''}</div><h3>${{gestion:'Gestión registrada',creacion:'Alta del trámite',edicion:'Datos modificados',rectificacion:'Rectificación',reapertura:'Reapertura'}[x.tipo]||x.tipo||'Actualización'}</h3><p class="meta">Fecha de gestión: ${L.fmtFecha(x.fechaGestion)}</p><p class="bitacora-text">${x.texto}</p>${raw(x.proximaAccion?h`<p><strong>Próxima acción:</strong> ${x.proximaAccion}</p>`:'')}<span class="est ${L.claseEstado(x.estado)}">${x.estado||'Sin cambio de estado'}</span></li>`).join(''))}</ol>${raw(rows.length?'':'<p class="vacio">Todavía no hay gestiones registradas.</p>')}`;
+  }catch(e){gestionCache.delete(id);if(S.vista==='gestiones'&&gestionSeleccionada===id)$('gestionTimeline').innerHTML=h`<p role="alert">${errMsg(e)}</p><button class="btn" data-retry-timeline>Reintentar</button>`;}
+}
+$('lista').addEventListener('change',e=>{if(e.target.id==='gestionTramite'){gestionSeleccionada=e.target.value;render();}});
 /* ---------- eventos del listado (la búsqueda no re-crea el input, así no pierde el foco) ---------- */
 $('lista').addEventListener('click', (e) => {
+  if(e.target.closest('[data-retry-timeline]'))return pintarBitacora(gestionSeleccionada);
   const register = e.target.closest('[data-register]'); if (register) return formGestion(S.tramites.find(t=>t.id===register.dataset.register));
   const f = e.target.closest('[data-fav]'), o = e.target.closest('[data-open]');
   if (e.target.closest('#btnReintentar')) return cargar();
