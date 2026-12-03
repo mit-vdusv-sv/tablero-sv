@@ -35,7 +35,7 @@ async function cargar({ silencioso = false, abrirHash = false } = {}) {
 }
 function pintarSesion() {
   $('btnImportar').hidden = !puedeEditar();
-  const chip = $('rolChip'); chip.hidden = !S.rol; chip.textContent = S.rol ? `${S.usuario} · ${S.rol}` : '';
+  const chip = $('rolChip'); chip.hidden = !S.rol; chip.textContent = S.rol === 'admin' ? 'Administrador' : (S.usuario || ''); chip.disabled = S.rol !== 'admin'; chip.title = S.rol === 'admin' ? 'Cambiar clave' : ''; 
   const b = $('btnSalir'); b.hidden = !api.token && !cfg.CONSULTA_PUBLICA; b.innerHTML = `<svg class="nav-icon" aria-hidden="true"><use href="#${api.token ? "i-exit" : "i-key"}"/></svg>`; b.title = api.token ? "Cerrar sesión" : "Ingresar como editor"; b.setAttribute('aria-label', api.token ? 'Cerrar sesión' : 'Ingresar como editor'); $('fab').hidden = !puedeEditar();
 }
 
@@ -440,3 +440,9 @@ function formCrearTramite() {
     }
   });
 }
+
+$('rolChip').addEventListener('click',()=>{
+  if(S.rol!=='admin')return;
+  abrirDlg(h`<form class="dlg form" id="fCambiarClave"><div class="dlg-head"><h2 id="dlgTitulo">Cambiar clave</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div><label>Nueva clave<input name="nueva" type="password" minlength="6" maxlength="100" autocomplete="new-password" required autofocus></label><label>Confirmar nueva clave<input name="confirmacion" type="password" minlength="6" maxlength="100" autocomplete="new-password" required></label><p class="hint">La clave anterior dejará de funcionar y se cerrarán las otras sesiones de esta cuenta.</p><div class="err-glob" role="alert"></div><div class="acciones"><button class="btn pri" type="submit">Guardar nueva clave</button></div></form>`,{dirtyGuard:true});
+  const fm=$('fCambiarClave');fm.addEventListener('submit',async ev=>{ev.preventDefault();if(fm.nueva.value!==fm.confirmacion.value){fm.querySelector('.err-glob').textContent='Las claves no coinciden.';return;}let d;if(await enviar(fm,ev.submitter,async()=>{d=await api.call('acceso_cambiar_clave',{nuevaClave:fm.nueva.value});})){api.setToken(d.token);S.usuario=d.nombre;S.rol=d.rol;cerrarDlg(true);pintarSesion();toast('Clave actualizada.');}});
+});
