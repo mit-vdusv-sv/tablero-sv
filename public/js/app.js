@@ -44,7 +44,6 @@ function opcionesFiltros() {
   const fill = (id, label, vals, cur) => { const el = $(id); el.innerHTML = `<option value="">${label}</option>` + vals.map((v) => `<option${v === cur ? ' selected' : ''}>${L.esc(v)}</option>`).join(''); };
   fill('fTematica', 'Todas', [...new Set([...S.tematicas, ...L.distintos(S.tramites, 'tematica')])], S.f.tematica); fill('fArea', 'Todas', L.distintos(S.tramites, 'area'), S.f.area);
   fill('fResponsable', 'Todos', L.distintos(S.tramites, 'responsable'), S.f.responsable); fill('fEstado', 'Todos', L.ESTADOS, S.f.estado);
-  $('sideTematicas').innerHTML = [...new Set(S.tematicas)].map(t => h`<button type="button" class="theme-shortcut" data-theme="${t}" aria-pressed="${S.f.tematica === t}">${t}</button>`).join('');
 }
 const prefsPush = () => S.push?.prefs || null;
 const notificaTramite = (id) => !!S.push && (prefsPush().tramites === null || prefsPush().tramites?.includes(id));
@@ -118,7 +117,6 @@ $('lista').addEventListener('click', (e) => {
 });
 let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; render(); }, 150); });
 for (const [id, k] of [['fTematica', 'tematica'], ['fArea', 'area'], ['fResponsable', 'responsable'], ['fEstado', 'estado']]) $(id).addEventListener('change', (e) => { S.f[k] = e.target.value; render(); });
-$('sideTematicas').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(!b)return;S.f.tematica=b.dataset.theme;opcionesFiltros();S.vista='gestiones';location.hash='#/gestiones';render();});
 $('btnFiltros').addEventListener('click',()=>{const open=$('btnFiltros').getAttribute('aria-expanded')!=='true'; $('btnFiltros').setAttribute('aria-expanded',String(open)); $('filtros').classList.toggle('filters-open',open); render();});
 $('btnLimpiar').addEventListener('click', () => { S.f = { q: '', tematica: '', area: '', responsable: '', estado: '' }; $('q').value = ''; opcionesFiltros(); render(); $('q').focus(); });
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; S.f.tematica=''; opcionesFiltros(); render(); location.hash = '#/' + S.vista; }));
