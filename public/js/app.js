@@ -116,7 +116,8 @@ let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTime
 for (const [id, k] of [['fTematica', 'tematica'], ['fArea', 'area'], ['fResponsable', 'responsable'], ['fEstado', 'estado']]) $(id).addEventListener('change', (e) => { S.f[k] = e.target.value; render(); });
 $('btnFiltros').addEventListener('click',()=>{const open=$('btnFiltros').getAttribute('aria-expanded')!=='true'; $('btnFiltros').setAttribute('aria-expanded',String(open)); $('filtros').classList.toggle('filters-open',open); render();});
 $('btnLimpiar').addEventListener('click', () => { S.f = { q: '', tematica: '', area: '', responsable: '', estado: '' }; $('q').value = ''; opcionesFiltros(); render(); $('q').focus(); });
-document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; S.f.tematica=''; opcionesFiltros(); render(); location.hash = '#/' + S.vista; }));
+function volverAlInicioMovil() { if (window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(() => window.scrollTo({top:0,left:0,behavior:'instant'})); }
+document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; S.f.tematica=''; opcionesFiltros(); render(); location.hash = '#/' + S.vista; volverAlInicioMovil(); }));
 $('btnRefrescar').addEventListener('click', () => cargar());
 $('btnSalir').addEventListener('click', () => { if (!api.token) return pedirCodigo(); api.logout(); S.rol = null; S.tramites = []; S.rev = null; pintarSesion(); if(cfg.CONSULTA_PUBLICA)cargar();else pedirCodigo(); });
 $('btnAvisosPush').addEventListener('click', () => panelPush());
@@ -256,7 +257,7 @@ async function descargarAnexo(id, nombre, btn) {
 }
 window.addEventListener('hashchange', () => { const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); if (!m) return;
   if (m[1] === 'tramite' && m[2]) abrirDetalle(decodeURIComponent(m[2]), { desdeHash: true });
-  else { if (dlg.open && !cerrarDlg()) return; if (['favoritos', 'activos', 'gestiones', 'avisos', 'historico'].includes(m[1])) { S.vista = m[1]; render(); } } });
+  else { if (dlg.open && !cerrarDlg()) return; if (['favoritos', 'activos', 'gestiones', 'avisos', 'historico'].includes(m[1])) { S.vista = m[1]; render(); volverAlInicioMovil(); } } });
 
 /* ---------- formularios de escritura ---------- */
 function mostrarErrores(fm, e) {
