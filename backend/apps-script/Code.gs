@@ -217,7 +217,13 @@ function snapshot_(rev) {
   var tr = readAll_('PE_Tramites'), stamp = (prop_('DATA_REV') || '') + '|' + tr.length + '|' + tr.reduce(function (m, t) { return Math.max(m, Number(t.version) || 0) + 0; }, 0) + '|' + tr.map(function (t) { return t.actualizado_en; }).sort().pop();
   if (rev && rev === stamp) return { unchanged: true, rev: stamp };
   return { rev: stamp, hoy: todayGye_(), tramites: tr.map(publicTramite_), tematicas: readAll_('PE_Tematicas').filter(function (t) { return String(t.activa) === '1'; }).map(function (t) { return t.nombre; }),
-    estados: ESTADOS, anexosPublicos: prop_('ANEXOS_PUBLICOS') === '1' };
+    novedades: novedades_(tr), estados: ESTADOS, anexosPublicos: prop_('ANEXOS_PUBLICOS') === '1' };
+}
+function novedades_(tr) {
+  var byId = {}; tr.forEach(function(t){ byId[t.id] = t; });
+  return readAll_('PE_Gestiones').filter(function(g){return byId[g.tramite_id] && String(byId[g.tramite_id].oculto_origen) !== '1';})
+    .sort(function(a,b){return String(b.fecha_registro_utc).localeCompare(String(a.fecha_registro_utc)) || String(b.id).localeCompare(String(a.id));}).slice(0,10)
+    .map(function(g){var t=byId[g.tramite_id]; return {id:g.id,tramiteId:t.id,nombre:t.nombre,tematica:t.tematica,area:t.area,responsable:t.responsable,tipo:g.tipo,texto:g.texto,fechaRegistro:g.fecha_registro_utc,fechaGestion:g.fecha_gestion,autor:g.autor,departamento:g.departamento,estado:g.estado_resultante,proximaAccion:g.proxima_accion};});
 }
 function detail_(id, role) {
   var t = readAll_('PE_Tramites').filter(function (x) { return x.id === id; })[0]; if (!t) throw err_('no_encontrado', 'Trámite no existe');
