@@ -120,3 +120,17 @@ test('administrador cambia clave y nombre, invalida sesiones previas y no regist
  assert.ok(!JSON.stringify(b.ctx.readAll_('PE_Auditoria')).includes('Ejemplo2026'));assert.ok(!JSON.stringify(b.ctx.readAll_('PE_Operaciones')).includes(res.data.token));
  assert.equal(b.call({action:'acceso_cambiar_clave',nuevaClave:'Ejemplo2026'}).error.code,'auth');
 });
+
+test('descarga pública requiere permiso, vínculo con gestión activa y conserva restricciones de escritura',()=>{
+ const {b,call,id}=init();b.props.CONSULTA_PUBLICA='1';
+ const up=call({action:'anexo_subir',opId:'pub-up',nombre:'doc.pdf',mime:'application/pdf',base64:Buffer.from('documento').toString('base64')}).data;
+ assert.equal(b.call({action:'anexo_get',id:up.anexoId}).error.code,'auth');
+ b.props.ANEXOS_PUBLICOS='1';assert.equal(b.call({action:'anexo_get',id:up.anexoId}).error.code,'no_encontrado');
+ const g=call({action:'gestion_agregar',opId:'pub-g',tramiteId:id,texto:'Documento',fechaGestion:'2026-12-03',anexos:[up.anexoId]}).data;
+ const pub=b.call({action:'anexo_get',id:up.anexoId});assert.equal(pub.ok,true);assert.equal(Buffer.from(pub.data.base64,'base64').toString(),'documento');
+ assert.equal(b.call({action:'detalle',id}).data.gestiones[0].anexos[0].disponible,true);
+ assert.equal(b.call({action:'gestion_agregar',opId:'evil',tramiteId:id,texto:'x',fechaGestion:'2026-12-03'}).error.code,'auth');
+ call({action:'gestion_eliminar',opId:'pub-del',gestionId:g.gestionId,motivo:'Prueba'});
+ assert.equal(b.call({action:'anexo_get',id:up.anexoId}).error.code,'no_encontrado');
+ assert.equal(call({action:'anexo_get',id:up.anexoId}).ok,true);
+});
