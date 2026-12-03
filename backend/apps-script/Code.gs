@@ -423,6 +423,7 @@ function doPost(e) {
   try {
     if (!e.postData || e.postData.contents.length > 20 * 1024 * 1024) throw err_('validacion', 'Solicitud inválida');
     var b = JSON.parse(e.postData.contents), a = b.action;
+    if (a === 'anexo_get' && !b.token && prop_('CONSULTA_PUBLICA') === '1' && prop_('ANEXOS_PUBLICOS') === '1') return out_({ok:true,data:obtenerAnexoPublico_(b.id)});
     if (a === 'login') return out_({ ok: true, data: login_(b.code) });
     if (a === 'push_feed') { serviceAuth_(b.serviceKey); return out_({ ok: true, data: pushFeed_(b.desde) }); }
     if (a === 'snapshot' && prop_('CONSULTA_PUBLICA') === '1' && !b.token) return out_({ ok: true, data: snapshot_(b.rev) });
@@ -434,7 +435,7 @@ function doPost(e) {
       case 'whoami': data = { nombre: ed.nombre, rol: ed.rol }; break;
       case 'snapshot': data = snapshot_(b.rev); data.rol = ed.rol; data.usuario = ed.nombre; break;
       case 'detalle': data = detail_(b.id, ed.rol); break;
-      case 'anexo_get': if (ed.rol === 'consulta' && prop_('ANEXOS_PUBLICOS') !== '1') throw err_('permiso', 'Los anexos solo están disponibles para editores'); data = obtenerAnexo_(b.id, ed); break;
+      case 'anexo_get': if (ed.rol === 'consulta' && prop_('ANEXOS_PUBLICOS') !== '1') throw err_('permiso', 'Los anexos solo están disponibles para editores'); data = ed.rol === 'consulta' ? obtenerAnexoPublico_(b.id) : obtenerAnexo_(b.id, ed); break;
       case 'tramite_crear': data = crearTramite_(b, ed); break;
       case 'gestion_agregar': data = agregarGestion_(b, ed); break;
       case 'gestion_eliminar_previa': data = previaEliminarGestion_(b); break;
@@ -569,4 +570,12 @@ function cambiarClaveAdministrador_(b,ed) {
     updateRow_('PE_Editores',row._row,row);
     return {token:issueToken_(row),nombre:row.nombre,rol:row.rol};
   }finally{lock.releaseLock();}
+}
+
+function obtenerAnexoPublico_(id) {
+  id=str_(id,100,true,'anexo');
+  if(prop_('ANEXOS_PUBLICOS')!=='1')throw err_('permiso','La descarga pública de anexos no está habilitada.');
+  var valid={},tramites={};gestionesActivas_().forEach(function(g){valid[g.id]=g.tramite_id;});readAll_('PE_Tramites').forEach(function(t){tramites[t.id]=true;});
+  if(!readAll_('PE_AnexoRelaciones').some(function(r){return r.anexo_id===id&&valid[r.gestion_id]===r.tramite_id&&tramites[r.tramite_id];}))throw err_('no_encontrado','Anexo no disponible.');
+  return obtenerAnexo_(id,{rol:'consulta'});
 }
