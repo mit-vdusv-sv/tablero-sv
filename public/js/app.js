@@ -1,4 +1,4 @@
-import * as L from './logic.js';
+import * as L from './logic.js?v=6';
 import { Api, ApiError, fileToBase64 } from './api.js';
 import { prepararImportacion, completarGestion, hashTexto } from './importaciones.js';
 
@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* almacenamiento no disponible */ } } };
 
 const S = { tramites: [], novedades: [], tematicas: [], hoy: L.hoyGye(), rev: null, rol: null, usuario: null, anexosPublicos: false, vista: 'favoritos', loading: true, error: null,
-  f: { q: '', tematica: '', area: '', responsable: '', estado: '' }, ocultos: false, favs: new Set(store.get('pvdu.fav', [])), push: store.get('pvdu.push', null), dirty: false };
+  f: { q: '', tematica: '', area: '', responsable: '', estado: '' }, favs: new Set(store.get('pvdu.fav', [])), push: store.get('pvdu.push', null), dirty: false };
 S.vista = 'activos';
 const puedeEditar = () => S.rol === 'editor' || S.rol === 'admin';
 
@@ -67,13 +67,13 @@ function render() {
   const titles = {activos:['Novedades','Las últimas 10 actualizaciones de toda la pizarra, de la más reciente a la más antigua.'],gestiones:['Gestiones','Elige una temática para consultar sus trámites y registrar gestiones.'],favoritos:['Tus favoritos','Los proyectos que sigues en este navegador.'],avisos:['Centro de avisos','Compromisos y trámites que necesitan atención.'],historico:['Histórico','Trámites cerrados y su historial completo.']};
   const title = titles[S.vista] || titles.activos;
   $('viewTitle').textContent = title[0]; $('viewDescription').textContent = title[1];
-  const visibles = S.tramites.filter(t => S.ocultos || !t.oculto);
+  const visibles = S.tramites;
   $('summary').hidden = S.loading || !!S.error || !['favoritos'].includes(S.vista);
   $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vista === S.vista)));
   const main = $('lista'), esAvisos = S.vista === 'avisos'; main.classList.toggle('operations-list',S.vista==='activos');
-  $('filtros').hidden = esAvisos; $('fOcultos').closest('label').hidden = S.vista === 'activos'; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
-  const av = L.avisos(S.tramites, S.hoy, { antic: prefsPush()?.diasAnticipacion ?? 2, diasSinGestion: prefsPush()?.diasSinActualizar ?? 14, incluirOcultos: S.ocultos });
+  $('filtros').hidden = esAvisos; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
+  const av = L.avisos(S.tramites, S.hoy, { antic: prefsPush()?.diasAnticipacion ?? 2, diasSinGestion: prefsPush()?.diasSinActualizar ?? 14 });
   $('nAvisos').hidden = !av.length; $('nAvisos').textContent = av.length;
   if (S.loading) { main.innerHTML = '<div class="estado"><span class="spin" aria-hidden="true"></span> Cargando información…</div>'; $('contador').textContent = ''; return; }
   if (S.error) { main.innerHTML = h`<div class="estado" role="alert"><p>${S.error}</p><button class="btn pri" id="btnReintentar">Reintentar</button></div>`; $('contador').textContent = ''; return; }
@@ -82,7 +82,7 @@ function render() {
     main.innerHTML = av.length ? av.map((a) => h`<article class="card aviso ${a.tipo}"><button class="open" data-open="${a.t.id}"><h2>${a.t.nombre}</h2><div class="meta">${a.t.tematica} · ${a.t.responsable || '—'}</div><div class="venc ${a.tipo === 'vencido' ? 'vencido' : 'proximo'}">${a.tipo === 'vencido' ? 'Vencido' : a.tipo === 'proximo' ? 'Próximo' : 'Sin actualizar'}: ${a.texto}</div></button></article>`).join('') : '<div class="vacio">No hay avisos pendientes. Los trámites cerrados no generan avisos.</div>';
     return;
   }
-  const base = { vista: S.vista, favs: S.favs, incluirOcultos: S.ocultos }, list = L.filtrar(S.tramites, { ...base, ...S.f }), total = L.filtrar(S.tramites, base).length;
+  const base = { vista: S.vista, favs: S.favs }, list = L.filtrar(S.tramites, { ...base, ...S.f }), total = L.filtrar(S.tramites, base).length;
   $('contador').textContent = L.filtrosActivos(S.f) ? `Mostrando ${list.length} de ${total}` : `${total} ${total === 1 ? 'trámite' : 'trámites'}`;
   if(S.vista==='activos'){
     const nq=L.norm(S.f.q), rows=S.novedades.filter(x=>(!S.f.tematica||x.tematica===S.f.tematica)&&(!S.f.area||x.area===S.f.area)&&(!S.f.responsable||x.responsable===S.f.responsable)&&(!S.f.estado||x.estado===S.f.estado)&&(!nq||L.norm([x.nombre,x.tematica,x.texto,x.autor,x.proximaAccion].join(' ')).includes(nq)));
@@ -120,7 +120,6 @@ $('lista').addEventListener('click', (e) => {
 let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; render(); }, 150); });
 for (const [id, k] of [['fTematica', 'tematica'], ['fArea', 'area'], ['fResponsable', 'responsable'], ['fEstado', 'estado']]) $(id).addEventListener('change', (e) => { S.f[k] = e.target.value; render(); });
 $('sideTematicas').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(!b)return;S.f.tematica=b.dataset.theme;opcionesFiltros();S.vista='gestiones';location.hash='#/gestiones';render();});
-$('fOcultos').addEventListener('change', (e) => { S.ocultos = e.target.checked; render(); });
 $('btnLimpiar').addEventListener('click', () => { S.f = { q: '', tematica: '', area: '', responsable: '', estado: '' }; $('q').value = ''; opcionesFiltros(); render(); $('q').focus(); });
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; S.f.tematica=''; opcionesFiltros(); render(); location.hash = '#/' + S.vista; }));
 $('btnRefrescar').addEventListener('click', () => cargar());
