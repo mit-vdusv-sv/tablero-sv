@@ -120,7 +120,7 @@ document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener(
 $('btnRefrescar').addEventListener('click', () => cargar());
 $('btnSalir').addEventListener('click', () => { if (!api.token) return pedirCodigo(); api.logout(); S.rol = null; S.tramites = []; S.rev = null; pintarSesion(); if(cfg.CONSULTA_PUBLICA)cargar();else pedirCodigo(); });
 $('btnAvisosPush').addEventListener('click', () => panelPush());
-$('fab').addEventListener('click', () => formGestion(null));
+$('fab').addEventListener('click', () => formCrearTramite());
 $('btnImportar').addEventListener('click', () => formImportar());
 
 function formImportar() {
@@ -418,4 +418,24 @@ async function confirmarEliminarGestion(g,t) {
   abrirDlg(h`<form class="dlg form" id="fEliminarGestion"><div class="dlg-head"><h2 id="dlgTitulo">Eliminar actualización</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div><strong>${t.nombre}</strong><blockquote>${g.texto}</blockquote><p>${preview.restaura?'Se recuperarán la situación, fecha y demás valores anteriores a esta actualización.':'Se retirará del historial. La situación actual del trámite se conserva.'}</p>${raw(preview.restaura?h`<details><summary>Ver situación anterior</summary><p>${preview.situacionAnterior||'Sin situación registrada'}</p></details>`:'')}<label>Motivo<textarea name="motivo" maxlength="500" required></textarea></label><div class="err-glob" role="alert"></div><div class="acciones"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn bad" type="submit">Eliminar actualización</button></div></form>`,{dirtyGuard:true});
   const fm=$('fEliminarGestion');
   fm.addEventListener('submit',async ev=>{ev.preventDefault();if(await enviar(fm,ev.submitter,()=>api.call('gestion_eliminar',{opId:op,gestionId:g.id,expectedVersion:t.version,motivo:fm.motivo.value}))){cerrarDlg(true);toast('Actualización eliminada.');await cargar({silencioso:true});await abrirDetalle(t.id);}});
+}
+
+function formCrearTramite() {
+  if(!puedeEditar())return;
+  const op=L.nuevoOpId();
+  abrirDlg(h`<form class="dlg form" id="fCrearTramite"><div class="dlg-head"><h2 id="dlgTitulo">Crear trámite nuevo</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div>
+    <label>Nombre del trámite<input name="nombre" maxlength="200" required autofocus autocomplete="off"></label>
+    <label>Temática<select name="tematica" required><option value="">Seleccione…</option>${raw(S.tematicas.map(x=>h`<option ${raw(x===S.f.tematica?'selected':'')}>${x}</option>`).join(''))}</select></label>
+    <label>Área<input name="area" maxlength="80" list="areasNuevoTramite"></label><datalist id="areasNuevoTramite">${raw(L.distintos(S.tramites,'area').map(x=>h`<option value="${x}"></option>`).join(''))}</datalist>
+    <label>Responsable<input name="responsable" maxlength="120" list="responsablesNuevoTramite"></label><datalist id="responsablesNuevoTramite">${raw(L.distintos(S.tramites,'responsable').map(x=>h`<option value="${x}"></option>`).join(''))}</datalist>
+    <label>Descripción inicial (opcional)<textarea name="situacion" rows="4" maxlength="4000"></textarea></label>
+    <div class="err-glob" role="alert"></div><div class="acciones"><button class="btn pri" type="submit">Crear trámite</button></div></form>`,{dirtyGuard:true});
+  const fm=$('fCrearTramite');
+  fm.addEventListener('submit',async ev=>{
+    ev.preventDefault();if(!fm.nombre.value.trim()){fm.nombre.focus();return;}
+    let creado;const tematica=fm.tematica.value;
+    if(await enviar(fm,ev.submitter,async()=>{creado=await api.call('tramite_crear',{opId:op,nombre:fm.nombre.value.trim(),tematica,area:fm.area.value.trim(),responsable:fm.responsable.value.trim(),situacion:fm.situacion.value.trim()});})){
+      cerrarDlg(true);S.vista='gestiones';S.f={q:'',tematica,area:'',responsable:'',estado:''};$('q').value='';await cargar({silencioso:true});toast('Trámite creado.');location.hash='#/tramite/'+encodeURIComponent(creado.id);
+    }
+  });
 }
