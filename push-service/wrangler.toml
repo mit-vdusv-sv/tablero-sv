@@ -1,0 +1,17 @@
+name = "pizarra-vdu-push"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["*/30 * * * *"]   # cada 30 min (UTC); el filtro de horas/silencio usa America/Guayaquil dentro del código
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = "REEMPLAZAR_CON_ID_DEL_KV"      # wrangler kv namespace create SUBS
+
+[vars]
+ALLOWED_ORIGIN = "https://USUARIO.github.io"   # SOLO el origen (sin /REPOSITORIO)
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/REEMPLAZAR/exec"
+VAPID_SUBJECT = "mailto:REEMPLAZAR@correo.gob.ec"
+MAX_SUBS = "300"
+# Secretos (NO van aquí): wrangler secret put VAPID_PRIVATE_JWK / VAPID_PUBLIC_KEY / SERVICE_KEY

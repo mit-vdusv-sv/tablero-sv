@@ -1,0 +1,3 @@
+{ "name": "pizarra-vdu-push", "private": true, "type": "module", "version": "1.0.0",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy", "vapid": "node scripts/generate-vapid.mjs", "test": "echo ver ../package.json" },
+  "devDependencies": { "wrangler": "^4.0.0" } }

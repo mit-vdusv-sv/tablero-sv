@@ -1,0 +1,17 @@
+# Datos y secretos: NUNCA al repositorio público
+private/
+migration/data/
+migration/salida/
+*.csv
+respaldo*.json
+*.local.js
+.env
+.env.*
+.dev.vars
+.wrangler/
+node_modules/
+*.pem
+*.key
+*.zip
+HANDOFF-CHATGPT.md
+.DS_Store
