@@ -10,7 +10,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./assets/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-<link rel="stylesheet" href="./assets/styles.css?v=6">
+<link rel="stylesheet" href="./assets/styles.css?v=7">
 </head>
 <body>
 <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -39,10 +39,10 @@
   <button role="tab" data-vista="favoritos" id="tab-favoritos"><svg class="nav-icon" aria-hidden="true"><use href="#i-star"/></svg><span>Favoritos</span></button>
   <button role="tab" data-vista="avisos" id="tab-avisos"><svg class="nav-icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Avisos</span><span id="nAvisos" class="badge" hidden></span></button>
   <button role="tab" data-vista="historico" id="tab-historico"><svg class="nav-icon" aria-hidden="true"><use href="#i-history"/></svg><span>Histórico</span></button>
-  <div class="side-bottom"><span class="side-caption">TEMÁTICAS</span><div id="sideTematicas"></div><p>Datos conectados a Google Sheets</p></div>
+  <div class="side-bottom"><span class="side-caption">TEMÁTICAS</span><div id="sideTematicas"></div></div>
 </nav>
 <div class="app-shell">
-<section class="page-heading"><div><p class="eyebrow">PIZARRA · SV</p><h2 id="viewTitle">Novedades</h2><p id="viewDescription">Las últimas 10 actualizaciones de la pizarra.</p></div><span class="public-label">Consulta abierta</span></section>
+<section class="page-heading"><div><h2 id="viewTitle">Novedades</h2></div></section>
 <section id="summary" class="summary" aria-label="Resumen de seguimiento"></section>
 <section class="filtros" id="filtros" aria-label="Búsqueda y filtros">
   <label class="sr" for="q">Buscar</label>
@@ -64,7 +64,7 @@
 <dialog id="dlg" aria-labelledby="dlgTitulo"><div id="dlgBody"></div></dialog>
 <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
 <script src="./config.js"></script>
-<script type="module" src="./js/app.js?v=6"></script>
+<script type="module" src="./js/app.js?v=7"></script>
 <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
 </body>
 </html>
