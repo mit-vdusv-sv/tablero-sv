@@ -13,6 +13,13 @@
 <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
+<svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"/></symbol>
+<symbol id="i-work" viewBox="0 0 24 24"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12h8M8 16h5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/></symbol>
+</defs></svg>
 <a class="skip" href="#lista">Ir al listado</a>
 <header class="top">
   <div class="brand"><h1>Pizarra ejecutiva</h1><p>Subsecretaría de Vivienda</p></div>
@@ -24,12 +31,19 @@
     <button id="btnSalir" class="icon" aria-label="Cerrar sesión" title="Salir" hidden>⎋</button>
   </div>
 </header>
-<nav class="tabs" role="tablist" aria-label="Vistas">
-  <button role="tab" data-vista="favoritos" id="tab-favoritos">★ Favoritos</button>
-  <button role="tab" data-vista="activos" id="tab-activos">Activos</button>
-  <button role="tab" data-vista="avisos" id="tab-avisos">Avisos <span id="nAvisos" class="badge" hidden></span></button>
-  <button role="tab" data-vista="historico" id="tab-historico">Histórico</button>
+<nav class="tabs" role="tablist" aria-label="Espacios de la pizarra">
+  <div class="side-brand"><span class="brand-mark">SV</span><div><strong>Pizarra ejecutiva</strong><small>Subsecretaría de Vivienda</small></div></div>
+  <span class="side-caption">ESPACIOS</span>
+  <button role="tab" data-vista="activos" id="tab-activos"><svg class="nav-icon" aria-hidden="true"><use href="#i-home"/></svg><span>Seguimiento</span></button>
+  <button role="tab" data-vista="gestiones" id="tab-gestiones"><svg class="nav-icon" aria-hidden="true"><use href="#i-work"/></svg><span>Gestiones</span></button>
+  <button role="tab" data-vista="favoritos" id="tab-favoritos"><svg class="nav-icon" aria-hidden="true"><use href="#i-star"/></svg><span>Favoritos</span></button>
+  <button role="tab" data-vista="avisos" id="tab-avisos"><svg class="nav-icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Avisos</span><span id="nAvisos" class="badge" hidden></span></button>
+  <button role="tab" data-vista="historico" id="tab-historico"><svg class="nav-icon" aria-hidden="true"><use href="#i-history"/></svg><span>Histórico</span></button>
+  <div class="side-bottom"><span class="side-caption">TEMÁTICAS</span><div id="sideTematicas"></div><p>Datos conectados a Google Sheets</p></div>
 </nav>
+<div class="app-shell">
+<section class="page-heading"><div><p class="eyebrow">PIZARRA · SV</p><h2 id="viewTitle">Seguimiento ejecutivo</h2><p id="viewDescription">Situación actual, responsables y próximos pasos.</p></div><span class="public-label">Consulta abierta</span></section>
+<section id="summary" class="summary" aria-label="Resumen de seguimiento"></section>
 <section class="filtros" id="filtros" aria-label="Búsqueda y filtros">
   <label class="sr" for="q">Buscar</label>
   <input id="q" type="search" placeholder="Buscar por nombre, responsable, temática…" autocomplete="off">
@@ -46,6 +60,7 @@
   <p id="contador" class="contador" aria-live="polite"></p>
 </section>
 <main id="lista" tabindex="-1"></main>
+</div>
 <button id="fab" class="fab" hidden>＋ Registrar gestión</button>
 <dialog id="dlg" aria-labelledby="dlgTitulo"><div id="dlgBody"></div></dialog>
 <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
