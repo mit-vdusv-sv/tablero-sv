@@ -72,7 +72,7 @@ function render() {
   $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vista === S.vista)));
   const main = $('lista'), esAvisos = S.vista === 'avisos'; main.classList.toggle('operations-list',S.vista==='activos');
-  $('filtros').hidden = esAvisos; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
+  $('filtros').hidden = esAvisos; $('fOcultos').closest('label').hidden = S.vista === 'activos'; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
   const av = L.avisos(S.tramites, S.hoy, { antic: prefsPush()?.diasAnticipacion ?? 2, diasSinGestion: prefsPush()?.diasSinActualizar ?? 14, incluirOcultos: S.ocultos });
   $('nAvisos').hidden = !av.length; $('nAvisos').textContent = av.length;
   if (S.loading) { main.innerHTML = '<div class="estado"><span class="spin" aria-hidden="true"></span> Cargando información…</div>'; $('contador').textContent = ''; return; }
@@ -95,7 +95,7 @@ function render() {
       const temas=[...new Set([...S.tematicas,...L.distintos(S.tramites,'tematica')])];
       const cards=temas.map(tema=>({tema,items:list.filter(t=>t.tematica===tema)})).filter(x=>x.items.length||!L.filtrosActivos(S.f));
       $('contador').textContent=`${cards.length} temáticas · ${list.length} trámites`;
-      main.innerHTML=cards.length?cards.map(({tema,items},i)=>h`<button class="theme-card" data-pick-theme="${tema}"><span class="theme-number">${String(i+1).padStart(2,'0')}</span><h2>${tema}</h2><span>${items.length} trámites</span><span class="theme-arrow" aria-hidden="true">→</span></button>`).join(''):'<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
+      main.innerHTML=cards.length?cards.map(({tema,items},i)=>h`<button class="theme-card" data-pick-theme="${tema}"><span class="theme-number">${String(i+1).padStart(2,'0')}</span><h2>${tema}</h2><span>${items.length} ${items.length===1?'trámite':'trámites'}</span><span class="theme-arrow" aria-hidden="true">→</span></button>`).join(''):'<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
     }else{
       $('viewTitle').textContent=S.f.tematica;
       $('viewDescription').textContent='Trámites de esta temática. Abre uno para consultar su historial o registrar una gestión.';
