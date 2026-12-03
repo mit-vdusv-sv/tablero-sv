@@ -15,9 +15,9 @@ test('indicador de vencimiento', () => {
   assert.equal(L.vencimiento(T({}), h).nivel, 'ninguno');
 });
 const data = [T({ id: 'a', nombre: 'Árbol Zamora', tematica: 'TUPE', estado: 'En ejecución' }), T({ id: 'b', nombre: 'Banco', tematica: 'Financiamiento', estado: 'En pausa' }), T({ id: 'c', nombre: 'Cerrado', estado: 'Completado' }), T({ id: 'd', nombre: 'Oculto plan', oculto: true })];
-test('vistas: activos excluye cerrados y ocultos; histórico solo cerrados; favoritos', () => {
+test('vistas: activos incluye los antiguos ocultos y excluye cerrados; histórico solo cerrados; favoritos', () => {
   const f = (o) => L.filtrar(data, { favs: new Set(['b', 'c']), ...o }).map((x) => x.id);
-  assert.deepEqual(f({ vista: 'activos' }), ['a', 'b']); assert.deepEqual(f({ vista: 'activos', incluirOcultos: true }), ['a', 'b', 'd']);
+  assert.deepEqual(f({ vista: 'activos' }), ['a', 'b', 'd']); assert.deepEqual(f({ vista: 'activos', incluirOcultos: true }), ['a', 'b', 'd']);
   assert.deepEqual(f({ vista: 'historico' }), ['c']); assert.deepEqual(f({ vista: 'favoritos' }), ['b'], 'un favorito cerrado pasa al histórico');
 });
 test('búsqueda sin tildes/mayúsculas, filtros combinados y limpiar', () => {
@@ -25,9 +25,9 @@ test('búsqueda sin tildes/mayúsculas, filtros combinados y limpiar', () => {
   assert.deepEqual(f({ q: 'arbol' }), ['a']); assert.deepEqual(f({ tematica: 'Financiamiento' }), ['b']); assert.deepEqual(f({ estado: 'En pausa', q: 'banco' }), ['b']); assert.deepEqual(f({ q: 'zzz' }), []);
   assert.equal(L.filtrosActivos({ q: '', tematica: '', area: '', responsable: '', estado: '' }), false); assert.equal(L.filtrosActivos({ q: 'a' }), true);
 });
-test('avisos: vencidos, próximos y sin actualizar; excluye cerrados/ocultos', () => {
+test('avisos: vencidos, próximos y sin actualizar; incluye antiguos ocultos y excluye cerrados', () => {
   const d = [T({ id: 'v', fechaCompromiso: '2026-12-01' }), T({ id: 'p', fechaCompromiso: '2026-12-04' }), T({ id: 's', ultimaGestion: '2026-11-01' }), T({ id: 'c', estado: 'Completado', fechaCompromiso: '2026-11-01', ultimaGestion: '2026-01-01' }), T({ id: 'o', oculto: true, fechaCompromiso: '2026-11-01' })];
-  const a = L.avisos(d, '2026-12-03'); assert.deepEqual(a.map((x) => x.tipo + ':' + x.t.id), ['vencido:v', 'proximo:p', 'sin_actualizar:s']);
+  const a = L.avisos(d, '2026-12-03'); assert.deepEqual(a.map((x) => x.tipo + ':' + x.t.id), ['vencido:o', 'vencido:v', 'proximo:p', 'sin_actualizar:s']);
 });
 test('escape HTML y enlaces seguros', () => { assert.equal(L.esc('<img src=x onerror=alert(1)>"\''), '&lt;img src=x onerror=alert(1)&gt;&quot;&#39;'); assert.equal(L.safeUrl('javascript:alert(1)'), ''); assert.equal(L.safeUrl('https://a.ec/x'), 'https://a.ec/x'); });
 test('validación de gestión y archivos', () => {
