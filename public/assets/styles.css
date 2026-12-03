@@ -127,3 +127,5 @@ main{max-width:none;margin:0;padding:0;gap:16px;align-items:start;grid-template-
   .operation-row{grid-template-columns:1fr;gap:8px;padding:17px}.operation-actions{align-items:center;flex-direction:row;flex-wrap:wrap;margin-top:4px}.operation-date{font-size:.7rem}
   dialog{max-height:calc(100dvh - 32px);width:calc(100% - 20px)}
 }
+
+.top-actions .icon{display:inline-flex;align-items:center;justify-content:center}.gestion-picker{padding:22px;border-bottom:1px solid var(--bd)}.gestion-picker label{display:block;max-width:650px}.gestion-picker select{display:block;width:100%;margin:8px 0 16px}.bitacora-heading{padding:20px 24px 0}.bitacora{list-style:none;padding:0 24px 24px;margin:0}.bitacora li{border-left:2px solid var(--bd);padding:8px 0 24px 22px;margin-top:20px;position:relative}.bitacora li:before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:#78b9ef}.bitacora h3{margin:10px 0;font-size:16px}.bitacora-text{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
