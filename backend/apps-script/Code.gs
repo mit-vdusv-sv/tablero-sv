@@ -26,7 +26,9 @@ var HEADERS = {
   PE_Tematicas: ['nombre','orden','activa'],
   PE_Editores: ['id','nombre','rol','salt','hash','activo','creado_en'],
   PE_Operaciones: ['op_id','accion','resultado_json','fecha_utc','editor'],
-  PE_Config: ['clave','valor']
+  PE_Config: ['clave','valor'],
+  PE_Auditoria: ['id','fecha_utc','autor','accion','op_id','tabla','registro_id','campos','antes_json','despues_json','origen'],
+  PE_Instantanea: ['clave','tabla','registro_id','datos_json']
 };
 
 /* ---------- utilidades ---------- */
@@ -54,10 +56,109 @@ function readAll_(name) {
 function appendRow_(name, obj) {
   var s = sheet_(name), h = HEADERS[name];
   s.getRange(s.getLastRow() + 1, 1, 1, h.length).setValues([h.map(function (k) { var v = obj[k]; return safe_(v === undefined ? '' : v); })]);
+  if (esTablaAuditada_(name)) auditarFila_(name, null, obj);
 }
 function updateRow_(name, row, obj) {
   var s = sheet_(name), h = HEADERS[name];
+  var anterior = esTablaAuditada_(name) ? readAll_(name).filter(function(r){ return r._row === row; })[0] : null;
   s.getRange(row, 1, 1, h.length).setValues([h.map(function (k) { var v = obj[k]; return safe_(v === undefined ? '' : v); })]);
+  if (esTablaAuditada_(name)) auditarFila_(name, anterior, obj);
+}
+
+/* Auditoría de datos de negocio. Nunca registra tokens, hashes o códigos de acceso. */
+var AUDIT_CONTEXT_ = null, AUDIT_SHADOW_ = null;
+var AUDIT_TABLES_ = ['PE_Tramites','PE_Gestiones','PE_Anexos','PE_AnexoRelaciones','PE_Tematicas','PE_Config'];
+function esTablaAuditada_(name) { return AUDIT_TABLES_.indexOf(name) >= 0; }
+function datosAuditables_(name, row) {
+  if (!row) return null;
+  var out = {}; HEADERS[name].forEach(function(k){out[k] = row[k] === undefined || row[k] === null ? '' : row[k];}); return out;
+}
+function claveRegistro_(name, row) { return name === 'PE_AnexoRelaciones' ? row.anexo_id + '|' + row.gestion_id : name === 'PE_Tematicas' ? row.nombre : name === 'PE_Config' ? row.clave : row.id; }
+function identidadHoja_(e) { try { return (e && e.user && e.user.getEmail()) || Session.getActiveUser().getEmail() || 'Usuario no identificado por Google'; } catch (_) { return 'Usuario no identificado por Google'; } }
+function shadow_() {
+  if (!AUDIT_SHADOW_) { AUDIT_SHADOW_ = {}; readAll_('PE_Instantanea').forEach(function(r){AUDIT_SHADOW_[r.clave] = r;}); }
+  return AUDIT_SHADOW_;
+}
+function guardarInstantanea_(tabla, id, after) {
+  var key = tabla + ':' + id, cache = shadow_(), old = cache[key];
+  var row = {clave:key, tabla:tabla, registro_id:id, datos_json: after ? JSON.stringify(after) : ''};
+  if (old) { updateRow_('PE_Instantanea', old._row, row); row._row = old._row; }
+  else { appendRow_('PE_Instantanea', row); row._row = sheet_('PE_Instantanea').getLastRow(); }
+  cache[key] = row;
+}
+function auditarFila_(tabla, before, after) {
+  // setup previo a la actualización conserva compatibilidad con instalaciones antiguas.
+  if (!ss_().getSheetByName('PE_Auditoria') || !ss_().getSheetByName('PE_Instantanea')) return;
+  before = datosAuditables_(tabla, before); after = datosAuditables_(tabla, after);
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  var ctx = AUDIT_CONTEXT_ || {autor:identidadHoja_(), accion:'administracion', origen:'Apps Script'};
+  var campos = HEADERS[tabla].filter(function(k){return JSON.stringify(before && before[k]) !== JSON.stringify(after && after[k]);});
+  var id = claveRegistro_(tabla, after || before);
+  appendRow_('PE_Auditoria', {id:uid_(), fecha_utc:nowUtc_(), autor:ctx.autor, accion:ctx.accion, op_id:ctx.opId || '', tabla:tabla, registro_id:id, campos:campos.join(', '), antes_json:before ? JSON.stringify(before) : '', despues_json:after ? JSON.stringify(after) : '', origen:ctx.origen || 'Pizarra'});
+  if (before && after && claveRegistro_(tabla,before) !== id) guardarInstantanea_(tabla, claveRegistro_(tabla,before), null);
+  guardarInstantanea_(tabla,id,after);
+  props_().setProperty('DATA_REV', Utilities.getUuid());
+}
+function registrarEdicionEnHistorial_(t, cambios, ed, opId) {
+  if (!cambios.length) return;
+  appendRow_('PE_Gestiones', {id:uid_(), tramite_id:t.id, tipo:'edicion', texto:'Edición de datos del trámite:\n' + cambios.join('\n'), fecha_gestion:todayGye_(), fecha_registro_utc:nowUtc_(), fecha_envio:'', autor:ed.nombre, departamento:'', estado_resultante:t.estado, proxima_accion:t.proxima_accion, proxima_responsable:t.proxima_responsable, fecha_compromiso:t.fecha_compromiso, enlace:'', es_creacion:0, origen:'Edición de datos', op_id:opId, rectifica_id:''});
+}
+
+/** Compara con la última instantánea: también detecta pegados de varias celdas y filas eliminadas. */
+function conciliarCambiosHoja_(autor, accion) {
+  var previous = AUDIT_CONTEXT_; AUDIT_CONTEXT_ = {autor:autor, accion:accion, origen:'Google Sheets'};
+  var cambios = 0;
+  try {
+    var cache = shadow_();
+    AUDIT_TABLES_.forEach(function(tabla){
+      var seen = {}, current = readAll_(tabla);
+      current.forEach(function(r){
+        var id = claveRegistro_(tabla,r); if (!id) return;
+        var key = tabla + ':' + id, old = cache[key], before = old && old.datos_json ? JSON.parse(old.datos_json) : null;
+        seen[key] = true;
+        if (JSON.stringify(before) !== JSON.stringify(datosAuditables_(tabla,r))) {
+          if (tabla === 'PE_Tramites') {
+            r.version = Math.max(Number(r.version) || 0, Number(before && before.version) || 0) + 1;
+            r.actualizado_en = nowUtc_(); r.actualizado_por = autor;
+            var s=sheet_(tabla); s.getRange(r._row,1,1,HEADERS[tabla].length).setValues([HEADERS[tabla].map(function(k){return safe_(r[k] === undefined ? '' : r[k]);})]);
+            if (before) registrarEdicionEnHistorial_(r, HEADERS[tabla].filter(function(k){return ['version','actualizado_en','actualizado_por'].indexOf(k)<0 && JSON.stringify(before[k])!==JSON.stringify(r[k]);}).map(function(k){return k + ': ' + String(before[k] || '—') + ' → ' + String(r[k] || '—');}), {nombre:autor}, 'hoja-' + uid_());
+          }
+          auditarFila_(tabla,before,r); cambios++;
+        }
+      });
+      Object.keys(cache).forEach(function(key){var old=cache[key]; if(old.tabla===tabla && old.datos_json && !seen[key]){auditarFila_(tabla,JSON.parse(old.datos_json),null); cambios++;}});
+    });
+  } finally { AUDIT_CONTEXT_ = previous; }
+  return cambios;
+}
+function auditarEdicionManual(e) {
+  if (!e || !e.source) return;
+  if (e.range && !esTablaAuditada_(e.range.getSheet().getName())) return;
+  var lock=LockService.getScriptLock(); lock.waitLock(30000);
+  try { AUDIT_SHADOW_=null; conciliarCambiosHoja_(identidadHoja_(e),'edicion_directa'); } finally { lock.releaseLock(); }
+}
+function auditarCambioEstructural(e) {
+  if (!e || !e.source || e.changeType === 'EDIT' || e.changeType === 'FORMAT') return;
+  auditarEdicionManual(e);
+}
+/** Ejecutar una vez; guarda línea base, no inventa autores o fechas de cambios anteriores. */
+function instalarAuditoriaSV() {
+  setup();
+  var lock=LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    AUDIT_SHADOW_=null; var cache=shadow_(), inicial=Object.keys(cache).length===0;
+    if (inicial) {
+      var baseline=[];
+      AUDIT_TABLES_.forEach(function(tabla){readAll_(tabla).forEach(function(r){var id=claveRegistro_(tabla,r);baseline.push([tabla+':'+id,tabla,id,JSON.stringify(datosAuditables_(tabla,r))]);});});
+      if(baseline.length) sheet_('PE_Instantanea').getRange(2,1,baseline.length,4).setValues(baseline.map(function(row){return row.map(safe_);}));
+      AUDIT_SHADOW_=null;
+      appendRow_('PE_Auditoria',{id:uid_(),fecha_utc:nowUtc_(),autor:identidadHoja_(),accion:'linea_base',tabla:'sistema',registro_id:'auditoria-v1',campos:'',antes_json:'',despues_json:JSON.stringify({tramites:readAll_('PE_Tramites').length,gestiones:readAll_('PE_Gestiones').length}),origen:'Instalación de auditoría'});
+    } else conciliarCambiosHoja_(identidadHoja_(),'conciliacion');
+  } finally {lock.releaseLock();}
+  var handlers=ScriptApp.getProjectTriggers().map(function(t){return t.getHandlerFunction();});
+  if(handlers.indexOf('auditarEdicionManual')<0) ScriptApp.newTrigger('auditarEdicionManual').forSpreadsheet(ss_()).onEdit().create();
+  if(handlers.indexOf('auditarCambioEstructural')<0) ScriptApp.newTrigger('auditarCambioEstructural').forSpreadsheet(ss_()).onChange().create();
+  console.log('Auditoría instalada. Se conserva la hoja, el historial existente y la URL de la API.');
 }
 function str_(v, max, req, label) {
   v = (v === undefined || v === null) ? '' : String(v).trim();
@@ -113,7 +214,7 @@ function publicTramite_(t) {
     actualizadoEn: t.actualizado_en, actualizadoPor: t.actualizado_por, cerradoEn: t.cerrado_en, version: Number(t.version) };
 }
 function snapshot_(rev) {
-  var tr = readAll_('PE_Tramites'), stamp = tr.length + '|' + tr.reduce(function (m, t) { return Math.max(m, Number(t.version) || 0) + 0; }, 0) + '|' + tr.map(function (t) { return t.actualizado_en; }).sort().pop();
+  var tr = readAll_('PE_Tramites'), stamp = (prop_('DATA_REV') || '') + '|' + tr.length + '|' + tr.reduce(function (m, t) { return Math.max(m, Number(t.version) || 0) + 0; }, 0) + '|' + tr.map(function (t) { return t.actualizado_en; }).sort().pop();
   if (rev && rev === stamp) return { unchanged: true, rev: stamp };
   return { rev: stamp, hoy: todayGye_(), tramites: tr.map(publicTramite_), tematicas: readAll_('PE_Tematicas').filter(function (t) { return String(t.activa) === '1'; }).map(function (t) { return t.nombre; }),
     estados: ESTADOS, anexosPublicos: prop_('ANEXOS_PUBLICOS') === '1' };
@@ -135,13 +236,15 @@ function withOp_(opId, accion, ed, fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw err_('ocupado', 'El sistema está ocupado; reintente en unos segundos');
   try {
+    var previousContext = AUDIT_CONTEXT_;
+    AUDIT_CONTEXT_ = {autor:ed ? ed.nombre : 'migración', accion:accion, opId:opId, origen:'Pizarra'};
     var prev = readAll_('PE_Operaciones').filter(function (o) { return o.op_id === opId; })[0];
     if (prev) { var r = JSON.parse(prev.resultado_json); r.repetida = true; return r; }
     var res = fn();
     appendRow_('PE_Operaciones', { op_id: opId, accion: accion, resultado_json: JSON.stringify(res), fecha_utc: nowUtc_(), editor: ed ? ed.nombre : 'migración' });
     SpreadsheetApp.flush();
     return res;
-  } finally { lock.releaseLock(); }
+  } finally { AUDIT_CONTEXT_ = previousContext; lock.releaseLock(); }
 }
 function findTramite_(id) { var t = readAll_('PE_Tramites').filter(function (x) { return x.id === id; })[0]; if (!t) throw err_('no_encontrado', 'Trámite no existe'); return t; }
 function checkVersion_(t, expected) { if (expected !== undefined && Number(expected) !== Number(t.version)) throw err_('conflicto', 'Otra persona modificó este trámite. Recargue y revise antes de guardar.', { versionActual: Number(t.version) }); }
@@ -202,11 +305,16 @@ function rectificarGestion_(b, ed) {
 function actualizarTramite_(b, ed) { // temática, nombre, responsable, avance (sin tocar estado: eso va por gestión/reabrir)
   return withOp_(b.opId, 'tramite_actualizar', ed, function () {
     var t = findTramite_(b.id); checkVersion_(t, b.expectedVersion);
+    var antes = datosAuditables_('PE_Tramites', t);
     if (b.tematica !== undefined) { var tm = str_(b.tematica, 80, true, 'temática'); if (!readAll_('PE_Tematicas').some(function (x) { return x.nombre === tm; })) throw err_('validacion', 'Temática no existe'); t.tematica = tm; }
     if (b.nombre !== undefined) t.nombre = str_(b.nombre, 200, true, 'nombre');
     if (b.responsable !== undefined) t.responsable = str_(b.responsable, 120, false, 'responsable');
     if (b.avance !== undefined) { if (b.avance === null || b.avance === '') t.avance = ''; else { var av = Number(b.avance); if (!(av >= 0 && av <= 100)) throw err_('validacion', 'Avance 0–100'); t.avance = av; } }
+    var labels={nombre:'Nombre',tematica:'Temática',responsable:'Responsable',avance:'Avance'};
+    var cambios=Object.keys(labels).filter(function(k){return String(antes[k])!==String(t[k]);}).map(function(k){return labels[k]+': '+(antes[k] === '' ? 'No reportado' : antes[k])+' → '+(t[k] === '' ? 'No reportado' : t[k]);});
+    if (!cambios.length) return {ok:true,version:Number(t.version),sinCambios:true};
     t.version = Number(t.version) + 1; t.actualizado_en = nowUtc_(); t.actualizado_por = ed.nombre; updateRow_('PE_Tramites', t._row, t);
+    registrarEdicionEnHistorial_(t,cambios,ed,b.opId);
     return { ok: true, version: t.version };
   });
 }
@@ -229,7 +337,7 @@ function guardarTematica_(b, ed) {
     if (b.renombrarDe) { var o = all.filter(function (x) { return x.nombre === b.renombrarDe; })[0]; if (!o) throw err_('no_encontrado', 'Temática no existe');
       if (all.some(function (x) { return x.nombre === nombre; })) throw err_('validacion', 'Ya existe esa temática');
       updateRow_('PE_Tematicas', o._row, { nombre: nombre, orden: o.orden, activa: o.activa });
-      readAll_('PE_Tramites').filter(function (t) { return t.tematica === b.renombrarDe; }).forEach(function (t) { t.tematica = nombre; updateRow_('PE_Tramites', t._row, t); });
+      readAll_('PE_Tramites').filter(function (t) { return t.tematica === b.renombrarDe; }).forEach(function (t) { t.tematica = nombre; t.version=Number(t.version)+1; t.actualizado_en=nowUtc_(); t.actualizado_por=ed.nombre; updateRow_('PE_Tramites', t._row, t); registrarEdicionEnHistorial_(t,['Temática: '+b.renombrarDe+' → '+nombre],ed,b.opId); });
     } else if (!all.some(function (x) { return x.nombre === nombre; })) appendRow_('PE_Tematicas', { nombre: nombre, orden: all.length + 1, activa: 1 });
     return { ok: true };
   });
@@ -269,7 +377,11 @@ function importarLote_(b, ed) {
       try { var k = key(r); if (!k) throw new Error('sin clave'); if (existing[k]) { res.omitidos++; return; } existing[k] = 1; buf.push(HEADERS[tabla].map(function (h) { return safe_(r[h] === undefined ? '' : r[h]); })); res.importados++; }
       catch (e) { res.fallidos.push({ fila: i, error: String(e.message) }); }
     });
-    if (buf.length) { var s = sheet_(tabla); s.getRange(s.getLastRow() + 1, 1, buf.length, HEADERS[tabla].length).setValues(buf); }
+    if (buf.length) {
+      var previousContext=AUDIT_CONTEXT_; AUDIT_CONTEXT_={autor:ed.nombre,accion:'importar_lote',origen:'Importación'};
+      try { buf.forEach(function(vals){var row={}; HEADERS[tabla].forEach(function(k,i){row[k]=unsafe_(vals[i]);}); appendRow_(tabla,row);}); }
+      finally {AUDIT_CONTEXT_=previousContext;}
+    }
     return res;
   } finally { lock.releaseLock(); }
 }
