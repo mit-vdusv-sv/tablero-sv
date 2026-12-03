@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadBackend } from './gas-mock.mjs';
+function init(){
+  const b=loadBackend(); b.ctx.appendRow_('PE_Editores',{id:'test-ed',nombre:'Editor prueba',rol:'admin',salt:'s',hash:b.ctx.sha256hex_('scodigo'),activo:1});
+  const token=b.call({action:'login',code:'codigo'}).data.token;
+  const call=body=>b.call({...body,token});
+  const id=call({action:'tramite_crear',opId:'alta',nombre:'Proyecto prueba',tematica:'Otros'}).data.id;
+  return {b,call,id};
+}
+test('editar deja antes/después en Sheets, una entrada de historial y reintentar no duplica',()=>{
+  const {b,call,id}=init();
+  const req={action:'tramite_actualizar',opId:'edit-1',id,expectedVersion:1,responsable:'Nueva persona',avance:30};
+  assert.equal(call(req).ok,true); assert.equal(call(req).data.repetida,true);
+  const d=call({action:'detalle',id}).data;
+  assert.equal(d.gestiones.length,1); assert.equal(d.gestiones[0].tipo,'edicion');
+  assert.equal(d.gestiones[0].autor,'Editor prueba'); assert.match(d.gestiones[0].texto,/Nueva persona/);
+  const rows=b.ctx.readAll_('PE_Auditoria').filter(r=>r.tabla==='PE_Tramites' && r.accion==='tramite_actualizar');
+  assert.equal(rows.length,1); assert.equal(JSON.parse(rows[0].antes_json).responsable,'');
+  assert.equal(JSON.parse(rows[0].despues_json).responsable,'Nueva persona');
+  assert.equal(rows[0].autor,'Editor prueba');
+  assert.ok(!b.ctx.readAll_('PE_Auditoria').some(r=>r.tabla==='PE_Editores' || r.tabla==='PE_Operaciones'));
+});
+test('catálogo renombrado invalida snapshot y registra cambios por proyecto',()=>{
+  const {b,call,id}=init(), first=call({action:'snapshot'}).data;
+  assert.equal(call({action:'tematica_guardar',opId:'rename',nombre:'General',renombrarDe:'Otros'}).ok,true);
+  const next=call({action:'snapshot',rev:first.rev}).data;
+  assert.notEqual(next.rev,first.rev); assert.equal(next.tramites[0].tematica,'General');
+  assert.equal(call({action:'detalle',id}).data.gestiones[0].tipo,'edicion');
+  assert.ok(b.ctx.readAll_('PE_Auditoria').some(r=>r.tabla==='PE_Tematicas' && r.accion==='tematica_guardar'));
+});
+test('pegado directo y eliminación de fila conservan evidencia; conciliación repetida no duplica',()=>{
+  const {b,id}=init(), c=b.ctx;
+  const t=c.findTramite_(id); b.sheets.PE_Tramites.data[t._row-1][c.HEADERS.PE_Tramites.indexOf('responsable')]='Cambio directo';
+  const count=c.conciliarCambiosHoja_('Usuario de hoja','edicion_directa'); assert.ok(count>=1);
+  assert.equal(c.findTramite_(id).version,2);
+  const a=c.readAll_('PE_Auditoria').filter(r=>r.tabla==='PE_Tramites' && r.accion==='edicion_directa');
+  assert.equal(a.length,1); assert.equal(JSON.parse(a[0].antes_json).responsable,'');
+  assert.equal(JSON.parse(a[0].despues_json).responsable,'Cambio directo');
+  assert.equal(c.conciliarCambiosHoja_('Usuario de hoja','edicion_directa'),0);
+  b.sheets.PE_Tramites.data.splice(t._row-1,1);
+  assert.equal(c.conciliarCambiosHoja_('Usuario de hoja','eliminacion_directa'),1);
+  const last=c.readAll_('PE_Auditoria').at(-1); assert.equal(last.despues_json,''); assert.match(last.antes_json,/Cambio directo/);
+});
+test('edición sin cambios o inválida no inventa gestiones y consulta pública no expone auditoría',()=>{
+  const {b,call,id}=init();
+  assert.equal(call({action:'tramite_actualizar',opId:'noop',id,nombre:'Proyecto prueba'}).data.sinCambios,true);
+  assert.equal(call({action:'detalle',id}).data.gestiones.length,0);
+  const n=b.ctx.readAll_('PE_Auditoria').length;
+  assert.equal(call({action:'tramite_actualizar',opId:'invalid',id,avance:200}).ok,false);
+  assert.equal(b.ctx.readAll_('PE_Auditoria').length,n);
+  b.props.CONSULTA_PUBLICA='1';
+  assert.equal(b.call({action:'snapshot'}).data.auditoria,undefined);
+});
