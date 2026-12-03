@@ -438,8 +438,8 @@ function doPost(e) {
       case 'anexo_get': if (ed.rol === 'consulta' && prop_('ANEXOS_PUBLICOS') !== '1') throw err_('permiso', 'Los anexos solo están disponibles para editores'); data = ed.rol === 'consulta' ? obtenerAnexoPublico_(b.id) : obtenerAnexo_(b.id, ed); break;
       case 'tramite_crear': data = crearTramite_(b, ed); break;
       case 'gestion_agregar': data = agregarGestion_(b, ed); break;
-      case 'gestion_eliminar_previa': data = previaEliminarGestion_(b); break;
-      case 'gestion_eliminar': data = eliminarGestion_(b, ed); break;
+      case 'gestion_eliminar_previa': throw err_('permiso','Eliminar actualizaciones está deshabilitado. Use Rectificar.');
+      case 'gestion_eliminar': throw err_('permiso','Eliminar actualizaciones está deshabilitado. Use Rectificar.');
       case 'gestion_rectificar': data = rectificarGestion_(b, ed); break;
       case 'tramite_actualizar': data = actualizarTramite_(b, ed); break;
       case 'reabrir': data = reabrir_(b, ed); break;
@@ -517,47 +517,6 @@ function gestionesActivas_() {
   var ids = {}; bajas.forEach(function(r){ids[r.gestion_id]=true;});
   return readAll_('PE_Gestiones').filter(function(g){return !ids[g.id];});
 }
-function planEliminarGestion_(b) {
-  var all=gestionesActivas_(), g=all.filter(function(x){return x.id===b.gestionId;})[0];
-  if(!g) throw err_('no_encontrado','La actualización ya no está disponible.');
-  if(['gestion','rectificacion'].indexOf(g.tipo)<0 || String(g.es_creacion)==='1') throw err_('validacion','Las altas y los cambios estructurales no se eliminan desde aquí.');
-  var t=findTramite_(g.tramite_id); checkVersion_(t,b.expectedVersion);
-  if(all.some(function(x){return x.rectifica_id===g.id;})) throw err_('validacion','Elimine primero las rectificaciones de esta actualización.');
-  var ult=all.filter(function(x){return x.tramite_id===t.id && (x.tipo==='gestion'||x.tipo==='creacion');}).sort(function(a,b){return String(b.fecha_registro_utc).localeCompare(String(a.fecha_registro_utc)) || b._row-a._row;})[0];
-  var before=null, fields=['estado','avance','situacion_actual','proxima_accion','proxima_responsable','fecha_compromiso','ultima_gestion_fecha','cerrado_en'];
-  if(g.tipo==='gestion' && ult && ult.id===g.id) {
-    var logs=readAll_('PE_Auditoria').filter(function(a){return a.tabla==='PE_Tramites'&&a.registro_id===t.id&&a.op_id===g.op_id&&a.antes_json&&a.despues_json;});
-    if(!g.op_id || logs.length!==1) throw err_('validacion','Esta actualización antigua no tiene una copia anterior suficiente para deshacerla automáticamente. Use Rectificar.');
-    before=JSON.parse(logs[0].antes_json);
-    var removed=ss_().getSheetByName('PE_GestionesEliminadas')?readAll_('PE_GestionesEliminadas'):[];
-    if(removed.some(function(r){var old=JSON.parse(r.gestion_json);return old.tramite_id===t.id && old.texto===before.situacion_actual && old.fecha_gestion===before.ultima_gestion_fecha;})) throw err_('conflicto','La situación anterior pertenece a otra actualización eliminada. Use Rectificar para no recuperarla por error.');
-    var after=JSON.parse(logs[0].despues_json);
-    if(!fields.every(function(k){return String(t[k]==null?'':t[k])===String(after[k]==null?'':after[k]);})) throw err_('conflicto','Hay cambios posteriores en este trámite. Revise o rectifique la actualización para conservarlos.');
-  }
-  return {g:g,t:t,before:before,fields:fields};
-}
-function previaEliminarGestion_(b) {
-  var p=planEliminarGestion_(b);
-  return {gestionId:p.g.id,restaura:!!p.before,situacionAnterior:p.before?p.before.situacion_actual:null,fechaAnterior:p.before?p.before.ultima_gestion_fecha:null};
-}
-function eliminarGestion_(b,ed) {
-  return withOp_(b.opId,'gestion_eliminar',ed,function(){
-    var motivo=str_(b.motivo,500,true,'motivo');
-    var previous=ss_().getSheetByName('PE_GestionesEliminadas')?readAll_('PE_GestionesEliminadas').filter(function(r){return r.gestion_id===b.gestionId&&r.op_id===b.opId;})[0]:null;
-    if(previous)return {ok:true,restaurada:JSON.parse(previous.tramite_antes_json).situacion_actual!==JSON.parse(previous.tramite_despues_json).situacion_actual,version:JSON.parse(previous.tramite_despues_json).version};
-    var p=planEliminarGestion_(b), t=p.t;
-    if(!ss_().getSheetByName('PE_GestionesEliminadas')) ss_().insertSheet('PE_GestionesEliminadas').getRange(1,1,1,HEADERS.PE_GestionesEliminadas.length).setValues([HEADERS.PE_GestionesEliminadas]);
-    var next=datosAuditables_('PE_Tramites',t);
-    if(p.before)p.fields.forEach(function(k){next[k]=p.before[k]==null?'':p.before[k];});
-    next.version=Number(t.version)+1;next.actualizado_en=nowUtc_();next.actualizado_por=ed.nombre;
-    var baja={op_id:b.opId,id:uid_(),gestion_id:p.g.id,tramite_id:t.id,fecha_utc:nowUtc_(),autor:ed.nombre,motivo:motivo,gestion_json:JSON.stringify(datosAuditables_('PE_Gestiones',p.g)),tramite_antes_json:JSON.stringify(datosAuditables_('PE_Tramites',t)),tramite_despues_json:JSON.stringify(next)};
-    updateRow_('PE_Tramites',t._row,next);
-    try { appendRow_('PE_GestionesEliminadas',baja); } catch(e) { updateRow_('PE_Tramites',t._row,t); throw e; }
-    props_().setProperty('DATA_REV',uid_());
-    return {ok:true,restaurada:!!p.before,version:next.version};
-  });
-}
-
 function cambiarClaveAdministrador_(b,ed) {
   if(ed.rol!=='admin')throw err_('permiso','Solo el administrador puede cambiar esta clave.');
   var nueva=str_(b.nuevaClave,100,true,'nueva clave');
