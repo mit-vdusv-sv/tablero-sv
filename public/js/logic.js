@@ -27,15 +27,14 @@ export function vencimiento(t, hoy, antic = 2) {
 export const claseEstado = (e) => ({ 'En ejecución': 'ejec', 'En pausa': 'pausa', 'Bloqueado': 'bloq', 'No iniciado': 'noini', 'Completado': 'comp' }[e] || 'noini');
 export const avanceTexto = (t) => (t.avance === null || t.avance === undefined ? 'No reportado' : `${t.avance} %`);
 
-export function vistaFiltra(t, vista, favs, incluirOcultos) {
-  if (t.oculto && !incluirOcultos) return false;
+export function vistaFiltra(t, vista, favs) {
   if (vista === 'historico') return t.estado === 'Completado';
   if (t.estado === 'Completado') return false;
   return vista === 'favoritos' ? favs.has(t.id) : true;
 }
-export function filtrar(tramites, { vista, favs, incluirOcultos = false, q = '', tematica = '', area = '', responsable = '', estado = '' }) {
+export function filtrar(tramites, { vista, favs, q = '', tematica = '', area = '', responsable = '', estado = '' }) {
   const nq = norm(q);
-  return tramites.filter((t) => vistaFiltra(t, vista, favs, incluirOcultos)
+  return tramites.filter((t) => vistaFiltra(t, vista, favs)
     && (!tematica || t.tematica === tematica) && (!area || t.area === area) && (!responsable || t.responsable === responsable) && (!estado || t.estado === estado)
     && (!nq || norm([t.nombre, t.situacion, t.responsable, t.tematica, t.proximaAccion, t.area].join(' ')).includes(nq)))
     .sort((a, b) => ordenVenc(a) - ordenVenc(b) || a.nombre.localeCompare(b.nombre, 'es'));
@@ -45,10 +44,10 @@ export const filtrosActivos = (f) => ['q', 'tematica', 'area', 'responsable', 'e
 export const distintos = (tramites, k) => [...new Set(tramites.map((t) => t[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 /** Avisos visibles en la app (misma regla que el servicio push, sobre los datos ya cargados). */
-export function avisos(tramites, hoy, { antic = 2, diasSinGestion = 14, soloIds = null, incluirOcultos = false } = {}) {
+export function avisos(tramites, hoy, { antic = 2, diasSinGestion = 14, soloIds = null } = {}) {
   const out = [];
   for (const t of tramites) {
-    if (!esActivo(t) || (t.oculto && !incluirOcultos) || (soloIds && !soloIds.includes(t.id))) continue;
+    if (!esActivo(t) || (soloIds && !soloIds.includes(t.id))) continue;
     const v = vencimiento(t, hoy, antic);
     if (v.nivel === 'vencido') out.push({ tipo: 'vencido', t, texto: v.texto, orden: v.dias });
     else if (v.nivel === 'hoy' || v.nivel === 'proximo') out.push({ tipo: 'proximo', t, texto: v.texto, orden: v.dias });
