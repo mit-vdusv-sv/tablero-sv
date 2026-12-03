@@ -210,7 +210,7 @@ function serviceAuth_(key) { var k = prop_('SERVICE_KEY', true); if (!key || !sa
 function publicTramite_(t) {
   return { id: t.id, nombre: t.nombre, tematica: t.tematica, area: t.area, subseccion: t.subseccion_origen, estado: t.estado, responsable: t.responsable,
     avance: t.avance === '' ? null : Number(t.avance), situacion: t.situacion_actual, proximaAccion: t.proxima_accion, proximaResponsable: t.proxima_responsable,
-    fechaCompromiso: t.fecha_compromiso, ultimaGestion: t.ultima_gestion_fecha, oculto: String(t.oculto_origen) === '1', revision: t.revision,
+    fechaCompromiso: t.fecha_compromiso, ultimaGestion: t.ultima_gestion_fecha, oculto: false, revision: t.revision,
     actualizadoEn: t.actualizado_en, actualizadoPor: t.actualizado_por, cerradoEn: t.cerrado_en, version: Number(t.version) };
 }
 function snapshot_(rev) {
@@ -221,7 +221,7 @@ function snapshot_(rev) {
 }
 function novedades_(tr) {
   var byId = {}; tr.forEach(function(t){ byId[t.id] = t; });
-  return readAll_('PE_Gestiones').filter(function(g){return byId[g.tramite_id] && String(byId[g.tramite_id].oculto_origen) !== '1';})
+  return readAll_('PE_Gestiones').filter(function(g){return byId[g.tramite_id];})
     .sort(function(a,b){return String(b.fecha_registro_utc).localeCompare(String(a.fecha_registro_utc)) || String(b.id).localeCompare(String(a.id));}).slice(0,10)
     .map(function(g){var t=byId[g.tramite_id]; return {id:g.id,tramiteId:t.id,nombre:t.nombre,tematica:t.tematica,area:t.area,responsable:t.responsable,tipo:g.tipo,texto:g.texto,fechaRegistro:g.fecha_registro_utc,fechaGestion:g.fecha_gestion,autor:g.autor,departamento:g.departamento,estado:g.estado_resultante,proximaAccion:g.proxima_accion};});
 }
@@ -394,7 +394,7 @@ function importarLote_(b, ed) {
 
 /* ---------- alimentación del servicio push (solo con SERVICE_KEY) ---------- */
 function pushFeed_(desdeIso) {
-  var hoy = todayGye_(), tr = readAll_('PE_Tramites').filter(function (t) { return t.estado !== 'Completado' && String(t.oculto_origen) !== '1'; });
+  var hoy = todayGye_(), tr = readAll_('PE_Tramites').filter(function (t) { return t.estado !== 'Completado'; });
   function dias(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000); }
   return { hoy: hoy,
     compromisos: tr.filter(function (t) { return t.fecha_compromiso; }).map(function (t) { return { id: t.id, nombre: t.nombre, fecha: t.fecha_compromiso, dias: dias(hoy, t.fecha_compromiso) }; }),
