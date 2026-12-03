@@ -66,9 +66,6 @@ function render() {
   const titles = {activos:'Novedades',gestiones:'Gestiones',favoritos:'Favoritos',avisos:'Avisos',historico:'Histórico'};
   const title = titles[S.vista] || titles.activos;
   $('viewTitle').textContent = title;
-  const visibles = S.tramites;
-  $('summary').hidden = S.loading || !!S.error || !['favoritos'].includes(S.vista);
-  $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vista === S.vista)));
   const main = $('lista'), esAvisos = S.vista === 'avisos'; main.classList.toggle('operations-list',S.vista==='activos');
   $('filtros').hidden = esAvisos; const nFiltros = ['tematica','area','responsable','estado'].filter(k=>S.f[k]).length; $('filtrosActivos').hidden = !nFiltros; $('filtrosActivos').textContent = nFiltros || ''; $('btnFiltros').setAttribute('aria-label',($('btnFiltros').getAttribute('aria-expanded')==='true'?'Ocultar filtros':'Mostrar filtros')+(nFiltros?' ('+nFiltros+' activos)':'')); $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
