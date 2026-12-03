@@ -72,7 +72,7 @@ function render() {
   $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vista === S.vista)));
   const main = $('lista'), esAvisos = S.vista === 'avisos'; main.classList.toggle('operations-list',S.vista==='activos');
-  $('filtros').hidden = esAvisos; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
+  $('filtros').hidden = esAvisos; const nFiltros = ['tematica','area','responsable','estado'].filter(k=>S.f[k]).length; $('filtrosActivos').hidden = !nFiltros; $('filtrosActivos').textContent = nFiltros || ''; $('btnFiltros').setAttribute('aria-label',($('btnFiltros').getAttribute('aria-expanded')==='true'?'Ocultar filtros':'Mostrar filtros')+(nFiltros?' ('+nFiltros+' activos)':'')); $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
   const av = L.avisos(S.tramites, S.hoy, { antic: prefsPush()?.diasAnticipacion ?? 2, diasSinGestion: prefsPush()?.diasSinActualizar ?? 14 });
   $('nAvisos').hidden = !av.length; $('nAvisos').textContent = av.length;
   if (S.loading) { main.innerHTML = '<div class="estado"><span class="spin" aria-hidden="true"></span> Cargando información…</div>'; $('contador').textContent = ''; return; }
@@ -119,6 +119,7 @@ $('lista').addEventListener('click', (e) => {
 let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; render(); }, 150); });
 for (const [id, k] of [['fTematica', 'tematica'], ['fArea', 'area'], ['fResponsable', 'responsable'], ['fEstado', 'estado']]) $(id).addEventListener('change', (e) => { S.f[k] = e.target.value; render(); });
 $('sideTematicas').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(!b)return;S.f.tematica=b.dataset.theme;opcionesFiltros();S.vista='gestiones';location.hash='#/gestiones';render();});
+$('btnFiltros').addEventListener('click',()=>{const open=$('btnFiltros').getAttribute('aria-expanded')!=='true'; $('btnFiltros').setAttribute('aria-expanded',String(open)); $('filtros').classList.toggle('filters-open',open); render();});
 $('btnLimpiar').addEventListener('click', () => { S.f = { q: '', tematica: '', area: '', responsable: '', estado: '' }; $('q').value = ''; opcionesFiltros(); render(); $('q').focus(); });
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; S.f.tematica=''; opcionesFiltros(); render(); location.hash = '#/' + S.vista; }));
 $('btnRefrescar').addEventListener('click', () => cargar());
