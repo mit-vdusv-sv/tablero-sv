@@ -10,7 +10,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./assets/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-<link rel="stylesheet" href="./assets/styles.css?v=7">
+<link rel="stylesheet" href="./assets/styles.css?v=8">
 </head>
 <body>
 <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -19,7 +19,7 @@
 <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></symbol>
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/></symbol>
-<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 8M20 3v5h-5"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><path d="m12 9-9 9v3h3l9-9M21 6a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z"/></symbol><symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 3H3v18h6M10 12h11m-5-5 5 5-5 5"/></symbol></defs></svg>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 8M20 3v5h-5"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><path d="m12 9-9 9v3h3l9-9M21 6a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z"/></symbol><symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 3H3v18h6M10 12h11m-5-5 5 5-5 5"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6"/></symbol></defs></svg>
 <a class="skip" href="#lista">Ir al listado</a>
 <header class="top">
   <div class="brand"><h1>Pizarra ejecutiva</h1><p>Subsecretaría de Vivienda</p></div>
@@ -45,8 +45,9 @@
 <section class="page-heading"><div><h2 id="viewTitle">Novedades</h2></div></section>
 <section id="summary" class="summary" aria-label="Resumen de seguimiento"></section>
 <section class="filtros" id="filtros" aria-label="Búsqueda y filtros">
-  <label class="sr" for="q">Buscar</label>
-  <input id="q" type="search" placeholder="Buscar por nombre, responsable, temática…" autocomplete="off">
+  <div class="search-row"><button id="btnFiltros" class="icon filter-toggle" type="button" aria-label="Mostrar filtros" aria-controls="panelFiltros" aria-expanded="false"><svg class="nav-icon" aria-hidden="true"><use href="#i-filter"/></svg><span id="filtrosActivos" class="filter-dot" hidden></span></button><label class="sr" for="q">Buscar</label>
+  <input id="q" type="search" placeholder="Buscar por palabra clave…" autocomplete="off"></div>
+  <div id="panelFiltros" class="filter-panel">
   <div class="selects">
     <label>Temática<select id="fTematica"></select></label>
     <label>Área<select id="fArea"></select></label>
@@ -56,6 +57,7 @@
   <div class="fila-filtros">
     <button id="btnLimpiar" class="link" hidden>Limpiar filtros</button>
   </div>
+  </div>
   <p id="contador" class="contador" aria-live="polite"></p>
 </section>
 <main id="lista" tabindex="-1"></main>
@@ -64,7 +66,7 @@
 <dialog id="dlg" aria-labelledby="dlgTitulo"><div id="dlgBody"></div></dialog>
 <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
 <script src="./config.js"></script>
-<script type="module" src="./js/app.js?v=7"></script>
+<script type="module" src="./js/app.js?v=8"></script>
 <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
 </body>
 </html>
