@@ -71,47 +71,16 @@ test('novedades devuelve las diez últimas entradas reales, repetidas por trámi
   assert.ok(rows.every(r=>!('token' in r)&&!('drive_file_id' in r)));
 });
 
-test('eliminar última gestión restaura cierre, avance y compromisos, mantiene respaldo y es idempotente',()=>{
- const {b,call,id}=init();const c=b.ctx;const before=call({action:'detalle',id}).data.tramite;
- const g=call({action:'gestion_agregar',opId:'prueba-borrar',tramiteId:id,expectedVersion:1,texto:'Prueba',fechaGestion:'2026-12-03',estado:'Completado',avance:80,proximaAccion:'Acción prueba',fechaCompromiso:'2026-12-20'}).data;
- const preview=call({action:'gestion_eliminar_previa',gestionId:g.gestionId,expectedVersion:2});assert.equal(preview.data.restaura,true);
- const req={action:'gestion_eliminar',opId:'borrar-1',gestionId:g.gestionId,expectedVersion:2,motivo:'Prueba descartada'};
- assert.equal(call(req).ok,true);assert.equal(call(req).data.repetida,true);
- const d=call({action:'detalle',id}).data;assert.equal(d.gestiones.length,0);assert.equal(d.tramite.situacion,before.situacion);assert.equal(d.tramite.estado,before.estado);assert.equal(d.tramite.avance,before.avance);assert.equal(d.tramite.fechaCompromiso,before.fechaCompromiso);assert.equal(d.tramite.proximaAccion,before.proximaAccion);
- assert.equal(call({action:'snapshot'}).data.novedades.length,0);assert.equal(c.readAll_('PE_Gestiones').length,1);assert.equal(c.readAll_('PE_GestionesEliminadas').length,1);
- assert.equal(JSON.parse(c.readAll_('PE_GestionesEliminadas')[0].gestion_json).texto,'Prueba');assert.ok(c.readAll_('PE_Auditoria').some(a=>a.accion==='gestion_eliminar'));
-});
-test('eliminar gestión anterior conserva la situación actual y no recupera luego otra eliminada',()=>{
- const {call,id}=init();let a=call({action:'gestion_agregar',opId:'g-a',tramiteId:id,texto:'Anterior',fechaGestion:'2026-12-01'}).data;
- let z=call({action:'gestion_agregar',opId:'g-z',tramiteId:id,texto:'Actual',fechaGestion:'2026-12-03'}).data;
- assert.equal(call({action:'gestion_eliminar',opId:'d-a',gestionId:a.gestionId,motivo:'Duplicado',expectedVersion:3}).ok,true);
- assert.equal(call({action:'detalle',id}).data.tramite.situacion,'Actual');
- assert.equal(call({action:'gestion_eliminar',opId:'d-z',gestionId:z.gestionId,motivo:'Prueba',expectedVersion:4}).error.code,'conflicto');
-});
-test('eliminar rechaza consulta pública, motivo vacío, conflicto y alta; conserva anexos',()=>{
- const {b,call,id}=init();const g=call({action:'gestion_agregar',opId:'g-s',tramiteId:id,texto:'A',fechaGestion:'2026-12-03'}).data;
- assert.equal(b.call({action:'gestion_eliminar',opId:'x',gestionId:g.gestionId,motivo:'x'}).error.code,'auth');
- assert.equal(call({action:'gestion_eliminar',opId:'x',gestionId:g.gestionId,motivo:''}).error.code,'validacion');
- assert.equal(call({action:'gestion_eliminar',opId:'x',gestionId:g.gestionId,motivo:'x',expectedVersion:1}).error.code,'conflicto');
- const r=call({action:'gestion_rectificar',opId:'rect',gestionId:g.gestionId,texto:'corregido',motivo:'corrección'}).data;
- assert.equal(call({action:'gestion_eliminar_previa',gestionId:g.gestionId}).error.code,'validacion');
- assert.equal(call({action:'gestion_eliminar',opId:'del-r',gestionId:r.gestionId,motivo:'Prueba'}).ok,true);assert.equal(call({action:'detalle',id}).data.tramite.situacion,'A');
-});
 
-test('eliminación conserva relaciones y archivos de anexos para recuperación',()=>{
- const {b,call,id}=init();b.ctx.appendRow_('PE_Anexos',{id:'a1',nombre:'informe.pdf',drive_file_id:'archivo-drive',size_bytes:100});
- const g=call({action:'gestion_agregar',opId:'con-anexo',tramiteId:id,texto:'Informe',fechaGestion:'2026-12-03',anexos:['a1']}).data;
- assert.equal(call({action:'gestion_eliminar',opId:'elim-anexo',gestionId:g.gestionId,motivo:'Prueba',expectedVersion:2}).ok,true);
- assert.equal(b.ctx.readAll_('PE_AnexoRelaciones').length,1);assert.equal(b.ctx.readAll_('PE_Anexos')[0].drive_file_id,'archivo-drive');
- assert.equal(call({action:'detalle',id}).data.gestiones.length,0);
+test('eliminar está bloqueado para administradores y se conserva rectificación e historial',()=>{
+ const {b,call,id}=init();const g=call({action:'gestion_agregar',opId:'no-delete-g',tramiteId:id,texto:'Texto original',fechaGestion:'2026-12-03'}).data;
+ const before=JSON.stringify(call({action:'detalle',id}).data);
+ for(const action of ['gestion_eliminar_previa','gestion_eliminar'])assert.equal(call({action,opId:'del-denegado',gestionId:g.gestionId,motivo:'Prueba',expectedVersion:2}).error.code,'permiso');
+ assert.equal(JSON.stringify(call({action:'detalle',id}).data),before);
+ assert.equal(b.ctx.readAll_('PE_GestionesEliminadas').length,0);
+ const rect=call({action:'gestion_rectificar',opId:'rect-ok',gestionId:g.gestionId,texto:'Texto corregido',motivo:'Corrección'});assert.equal(rect.ok,true);
+ const d=call({action:'detalle',id}).data;assert.equal(d.gestiones.length,2);assert.ok(d.gestiones.some(x=>x.texto==='Texto original'));assert.ok(d.gestiones.some(x=>x.tipo==='rectificacion'&&x.rectificaId===g.gestionId));
 });
-test('no elimina la última entrada migrada sin instantánea ni los cambios estructurales',()=>{
- const {b,call,id}=init();b.ctx.appendRow_('PE_Gestiones',{id:'migrada',tramite_id:id,tipo:'gestion',texto:'Antigua',fecha_gestion:'2026-01-01',fecha_registro_utc:'2026-01-01T12:00:00Z',op_id:''});
- assert.equal(call({action:'gestion_eliminar_previa',gestionId:'migrada'}).error.code,'validacion');
- b.ctx.appendRow_('PE_Gestiones',{id:'alta',tramite_id:id,tipo:'creacion',texto:'Alta'});
- assert.equal(call({action:'gestion_eliminar',opId:'no-alta',gestionId:'alta',motivo:'x'}).error.code,'validacion');
-});
-
 test('administrador cambia clave y nombre, invalida sesiones previas y no registra claves ni tokens',()=>{
  const {b,call}=init();const old=call({action:'whoami'});assert.equal(old.ok,true);
  const res=call({action:'acceso_cambiar_clave',nuevaClave:'Ejemplo2026'});assert.equal(res.ok,true);assert.equal(res.data.nombre,'Administrador');
@@ -130,7 +99,7 @@ test('descarga pública requiere permiso, vínculo con gestión activa y conserv
  const pub=b.call({action:'anexo_get',id:up.anexoId});assert.equal(pub.ok,true);assert.equal(Buffer.from(pub.data.base64,'base64').toString(),'documento');
  assert.equal(b.call({action:'detalle',id}).data.gestiones[0].anexos[0].disponible,true);
  assert.equal(b.call({action:'gestion_agregar',opId:'evil',tramiteId:id,texto:'x',fechaGestion:'2026-12-03'}).error.code,'auth');
- call({action:'gestion_eliminar',opId:'pub-del',gestionId:g.gestionId,motivo:'Prueba'});
+ b.ctx.appendRow_('PE_GestionesEliminadas',{id:'baja-anterior',gestion_id:g.gestionId,tramite_id:id});
  assert.equal(b.call({action:'anexo_get',id:up.anexoId}).error.code,'no_encontrado');
  assert.equal(call({action:'anexo_get',id:up.anexoId}).ok,true);
 });
