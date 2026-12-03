@@ -427,9 +427,10 @@ function doPost(e) {
     if (a === 'push_feed') { serviceAuth_(b.serviceKey); return out_({ ok: true, data: pushFeed_(b.desde) }); }
     if (a === 'snapshot' && prop_('CONSULTA_PUBLICA') === '1' && !b.token) return out_({ ok: true, data: snapshot_(b.rev) });
     if (prop_('CONSULTA_PUBLICA') === '1' && !b.token && a === 'detalle') return out_({ ok: true, data: detail_(str_(b.id, 100, true, 'id'), 'consulta') });
-    var minRole = { whoami: 'consulta', snapshot: 'consulta', detalle: 'consulta', anexo_get: 'consulta', tematica_guardar: 'admin', importar_lote: 'admin' }[a] || 'editor';
+    var minRole = { acceso_cambiar_clave: 'admin', whoami: 'consulta', snapshot: 'consulta', detalle: 'consulta', anexo_get: 'consulta', tematica_guardar: 'admin', importar_lote: 'admin' }[a] || 'editor';
     var ed = auth_(b.token, minRole), data;
     switch (a) {
+      case 'acceso_cambiar_clave': data = cambiarClaveAdministrador_(b, ed); break;
       case 'whoami': data = { nombre: ed.nombre, rol: ed.rol }; break;
       case 'snapshot': data = snapshot_(b.rev); data.rol = ed.rol; data.usuario = ed.nombre; break;
       case 'detalle': data = detail_(b.id, ed.rol); break;
@@ -554,4 +555,18 @@ function eliminarGestion_(b,ed) {
     props_().setProperty('DATA_REV',uid_());
     return {ok:true,restaurada:!!p.before,version:next.version};
   });
+}
+
+function cambiarClaveAdministrador_(b,ed) {
+  if(ed.rol!=='admin')throw err_('permiso','Solo el administrador puede cambiar esta clave.');
+  var nueva=str_(b.nuevaClave,100,true,'nueva clave');
+  if(nueva.length<6)throw err_('validacion','La clave debe tener al menos 6 caracteres.');
+  var lock=LockService.getScriptLock();if(!lock.tryLock(20000))throw err_('ocupado','Sistema ocupado; reintente.');
+  try {
+    var row=readAll_('PE_Editores').filter(function(r){return r.id===ed.id&&String(r.activo)==='1';})[0];
+    if(!row)throw err_('auth','Acceso revocado. Ingrese de nuevo.');
+    row.id=uid_();row.salt=Utilities.getUuid();row.hash=sha256hex_(row.salt+nueva);row.nombre='Administrador';
+    updateRow_('PE_Editores',row._row,row);
+    return {token:issueToken_(row),nombre:row.nombre,rol:row.rol};
+  }finally{lock.releaseLock();}
 }
