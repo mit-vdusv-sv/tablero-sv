@@ -9,6 +9,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)
 
 const S = { tramites: [], tematicas: [], hoy: L.hoyGye(), rev: null, rol: null, usuario: null, anexosPublicos: false, vista: 'favoritos', loading: true, error: null,
   f: { q: '', tematica: '', area: '', responsable: '', estado: '' }, ocultos: false, favs: new Set(store.get('pvdu.fav', [])), push: store.get('pvdu.push', null), dirty: false };
+S.vista = 'activos';
 const puedeEditar = () => S.rol === 'editor' || S.rol === 'admin';
 
 /* ---------- utilidades UI ---------- */
@@ -43,6 +44,7 @@ function opcionesFiltros() {
   const fill = (id, label, vals, cur) => { const el = $(id); el.innerHTML = `<option value="">${label}</option>` + vals.map((v) => `<option${v === cur ? ' selected' : ''}>${L.esc(v)}</option>`).join(''); };
   fill('fTematica', 'Todas', [...new Set([...S.tematicas, ...L.distintos(S.tramites, 'tematica')])], S.f.tematica); fill('fArea', 'Todas', L.distintos(S.tramites, 'area'), S.f.area);
   fill('fResponsable', 'Todos', L.distintos(S.tramites, 'responsable'), S.f.responsable); fill('fEstado', 'Todos', L.ESTADOS, S.f.estado);
+  $('sideTematicas').innerHTML = [...new Set(S.tematicas)].map(t => h`<button type="button" class="theme-shortcut" data-theme="${t}" aria-pressed="${S.f.tematica === t}">${t}</button>`).join('');
 }
 const prefsPush = () => S.push?.prefs || null;
 const notificaTramite = (id) => !!S.push && (prefsPush().tramites === null || prefsPush().tramites?.includes(id));
@@ -62,8 +64,14 @@ function tarjeta(t) {
   </article>`;
 }
 function render() {
+  const titles = {activos:['Seguimiento ejecutivo','Situación actual, responsables y próximos pasos.'],gestiones:['Gestiones del equipo','Consulta las últimas gestiones y registra novedades en cada trámite.'],favoritos:['Tus favoritos','Los proyectos que sigues en este navegador.'],avisos:['Centro de avisos','Compromisos y trámites que necesitan atención.'],historico:['Histórico','Trámites cerrados y su historial completo.']};
+  const title = titles[S.vista] || titles.activos;
+  $('viewTitle').textContent = title[0]; $('viewDescription').textContent = title[1];
+  const visibles = S.tramites.filter(t => S.ocultos || !t.oculto);
+  $('summary').hidden = S.loading || !!S.error || !['activos','favoritos'].includes(S.vista);
+  $('summary').innerHTML = [['Activos',visibles.filter(t=>t.estado!=='Completado').length],['En pausa',visibles.filter(t=>t.estado==='En pausa').length],['En histórico',visibles.filter(t=>t.estado==='Completado').length]].map(([label,n])=>h`<div><strong>${n}</strong><span>${label}</span></div>`).join('');
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vista === S.vista)));
-  const main = $('lista'), esAvisos = S.vista === 'avisos';
+  const main = $('lista'), esAvisos = S.vista === 'avisos'; main.classList.toggle('operations-list',S.vista==='gestiones');
   $('filtros').hidden = esAvisos; $('btnLimpiar').hidden = !L.filtrosActivos(S.f);
   const av = L.avisos(S.tramites, S.hoy, { antic: prefsPush()?.diasAnticipacion ?? 2, diasSinGestion: prefsPush()?.diasSinActualizar ?? 14, incluirOcultos: S.ocultos });
   $('nAvisos').hidden = !av.length; $('nAvisos').textContent = av.length;
@@ -76,11 +84,16 @@ function render() {
   }
   const base = { vista: S.vista, favs: S.favs, incluirOcultos: S.ocultos }, list = L.filtrar(S.tramites, { ...base, ...S.f }), total = L.filtrar(S.tramites, base).length;
   $('contador').textContent = L.filtrosActivos(S.f) ? `Mostrando ${list.length} de ${total}` : `${total} ${total === 1 ? 'trámite' : 'trámites'}`;
+  if (S.vista === 'gestiones') {
+    main.innerHTML = list.length ? list.sort((a,b)=>(b.ultimaGestion||'').localeCompare(a.ultimaGestion||'')).map(t=>h`<article class="operation-row"><div class="operation-date">${L.fmtFecha(t.ultimaGestion)}</div><div class="operation-content"><button class="open" data-open="${t.id}"><h2>${t.nombre}</h2></button><div class="meta">${t.tematica} · ${t.responsable || 'Sin responsable'}</div><p class="sit">${t.situacion || 'Sin gestión registrada'}</p></div><div class="operation-actions"><span class="est ${L.claseEstado(t.estado)}">${t.estado}</span><button class="btn" data-open="${t.id}">Ver historial</button>${raw(puedeEditar()?h`<button class="btn pri" data-register="${t.id}">Registrar gestión</button>`:'')}</div></article>`).join('') : '<div class="vacio">No hay trámites que coincidan con los filtros.</div>';
+    return;
+  }
   main.innerHTML = list.length ? list.map(tarjeta).join('') : S.vista === 'favoritos' && !total ? '<div class="vacio">Aún no tiene favoritos. Toque ☆ en un trámite para fijarlo aquí. Los favoritos se guardan solo en este navegador.</div>' : `<div class="vacio">Ningún trámite coincide.${L.filtrosActivos(S.f) ? ' Pruebe «Limpiar filtros».' : ''}</div>`;
 }
 
 /* ---------- eventos del listado (la búsqueda no re-crea el input, así no pierde el foco) ---------- */
 $('lista').addEventListener('click', (e) => {
+  const register = e.target.closest('[data-register]'); if (register) return formGestion(S.tramites.find(t=>t.id===register.dataset.register));
   const f = e.target.closest('[data-fav]'), o = e.target.closest('[data-open]');
   if (e.target.closest('#btnReintentar')) return cargar();
   if (f) { const id = f.dataset.fav; S.favs.has(id) ? S.favs.delete(id) : S.favs.add(id); store.set('pvdu.fav', [...S.favs]); render(); }
@@ -88,11 +101,12 @@ $('lista').addEventListener('click', (e) => {
 });
 let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; render(); }, 150); });
 for (const [id, k] of [['fTematica', 'tematica'], ['fArea', 'area'], ['fResponsable', 'responsable'], ['fEstado', 'estado']]) $(id).addEventListener('change', (e) => { S.f[k] = e.target.value; render(); });
+$('sideTematicas').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(!b)return;S.f.tematica=S.f.tematica===b.dataset.theme?'':b.dataset.theme;opcionesFiltros();if(S.vista==='avisos'||S.vista==='historico')location.hash='#/activos';else render();});
 $('fOcultos').addEventListener('change', (e) => { S.ocultos = e.target.checked; render(); });
 $('btnLimpiar').addEventListener('click', () => { S.f = { q: '', tematica: '', area: '', responsable: '', estado: '' }; $('q').value = ''; opcionesFiltros(); render(); $('q').focus(); });
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.vista; location.hash = '#/' + S.vista; }));
 $('btnRefrescar').addEventListener('click', () => cargar());
-$('btnSalir').addEventListener('click', () => { if (!api.token) return pedirCodigo(); api.logout(); S.rol = null; S.tramites = []; S.rev = null; pintarSesion(); pedirCodigo(); });
+$('btnSalir').addEventListener('click', () => { if (!api.token) return pedirCodigo(); api.logout(); S.rol = null; S.tramites = []; S.rev = null; pintarSesion(); if(cfg.CONSULTA_PUBLICA)cargar();else pedirCodigo(); });
 $('btnAvisosPush').addEventListener('click', () => panelPush());
 $('fab').addEventListener('click', () => formGestion(null));
 $('btnImportar').addEventListener('click', () => formImportar());
@@ -229,7 +243,7 @@ async function descargarAnexo(id, nombre, btn) {
 }
 window.addEventListener('hashchange', () => { const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); if (!m) return;
   if (m[1] === 'tramite' && m[2]) abrirDetalle(decodeURIComponent(m[2]), { desdeHash: true });
-  else { if (dlg.open && !cerrarDlg()) return; if (['favoritos', 'activos', 'avisos', 'historico'].includes(m[1])) { S.vista = m[1]; render(); } } });
+  else { if (dlg.open && !cerrarDlg()) return; if (['favoritos', 'activos', 'gestiones', 'avisos', 'historico'].includes(m[1])) { S.vista = m[1]; render(); } } });
 
 /* ---------- formularios de escritura ---------- */
 function mostrarErrores(fm, e) {
@@ -379,7 +393,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./service-worker.js').catch(() => { /* sin SW: la app sigue funcionando */ });
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.tipo === 'abrir') location.hash = e.data.hash; });
 }
-const m0 = /^#\/(favoritos|activos|avisos|historico)/.exec(location.hash); if (m0) S.vista = m0[1];
+const m0 = /^#\/(favoritos|activos|gestiones|avisos|historico)/.exec(location.hash); if (m0) S.vista = m0[1];
 if (!cfg.API_URL) { S.loading = false; S.error = 'La aplicación aún no está configurada (falta API_URL en config.js). Consulte DEPLOYMENT.md.'; render(); }
 else if (!api.token && !cfg.CONSULTA_PUBLICA) { S.loading = false; render(); pedirCodigo(); }
 else cargar({ abrirHash: true });
