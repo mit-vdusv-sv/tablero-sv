@@ -111,3 +111,12 @@ test('no elimina la última entrada migrada sin instantánea ni los cambios estr
  b.ctx.appendRow_('PE_Gestiones',{id:'alta',tramite_id:id,tipo:'creacion',texto:'Alta'});
  assert.equal(call({action:'gestion_eliminar',opId:'no-alta',gestionId:'alta',motivo:'x'}).error.code,'validacion');
 });
+
+test('administrador cambia clave y nombre, invalida sesiones previas y no registra claves ni tokens',()=>{
+ const {b,call}=init();const old=call({action:'whoami'});assert.equal(old.ok,true);
+ const res=call({action:'acceso_cambiar_clave',nuevaClave:'Ejemplo2026'});assert.equal(res.ok,true);assert.equal(res.data.nombre,'Administrador');
+ assert.equal(call({action:'whoami'}).error.code,'auth');assert.equal(b.call({action:'login',code:'codigo'}).error.code,'auth');
+ const login=b.call({action:'login',code:'Ejemplo2026'});assert.equal(login.ok,true);assert.equal(b.call({action:'whoami',token:login.data.token}).data.nombre,'Administrador');
+ assert.ok(!JSON.stringify(b.ctx.readAll_('PE_Auditoria')).includes('Ejemplo2026'));assert.ok(!JSON.stringify(b.ctx.readAll_('PE_Operaciones')).includes(res.data.token));
+ assert.equal(b.call({action:'acceso_cambiar_clave',nuevaClave:'Ejemplo2026'}).error.code,'auth');
+});
