@@ -1,5 +1,5 @@
 // Service worker: (1) caché mínima del "cascarón" para abrir offline, (2) notificaciones push. Nunca cachea datos del API.
-const VERSION = 'v5-news-themes';
+const VERSION = 'v5.1-news-themes';
 const SHELL = ['./', './index.html', './config.js', './assets/styles.css', './js/app.js', './js/logic.js', './js/api.js', './js/importaciones.js', './manifest.webmanifest', './assets/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open('shell-' + VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== 'shell-' + VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
