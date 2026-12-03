@@ -229,6 +229,7 @@ function pintarDetalle(d) {
   const t = d.tramite, v = L.vencimiento(t, S.hoy), cierre = t.estado === 'Completado';
   const g = d.gestiones.map((x) => h`<li><div class="h">${raw(x.tipo !== 'gestion' ? h`<span class="tag">${{ creacion: 'Alta', rectificacion: 'Rectificación', reapertura: 'Reapertura' }[x.tipo] || x.tipo}</span>` : '')}Gestión: ${L.fmtFecha(x.fechaGestion)}${x.fechaEnvio ? ' · Envío: ' + L.fmtFecha(x.fechaEnvio) : ''} · Registro: ${L.fmtRegistro(x.fechaRegistro)} · ${x.autor}${x.departamento ? ' (' + x.departamento + ')' : ''}</div>
     <p>${x.texto}</p><div class="h">Estado: <span class="est ${L.claseEstado(x.estado)}">${x.estado || '—'}</span> ${raw(puedeEditar() && (x.tipo === 'gestion' || x.tipo === 'creacion') ? h`<button class="link" data-rect="${x.id}">Rectificar</button>` : '')}</div>
+    ${raw(puedeEditar() && x.tipo === 'gestion' && !x.esCreacion || puedeEditar() && x.tipo === 'rectificacion' ? h`<div class="hist-actions"><button class="link danger" data-delete="${x.id}">Eliminar actualización</button></div>` : '')}
     ${raw(x.proximaAccion || x.fechaCompromiso ? h`<div class="h">Compromiso: ${x.proximaAccion || '—'}${x.proximaResponsable ? ' → ' + x.proximaResponsable : ''}${x.fechaCompromiso ? ' · para el ' + L.fmtFecha(x.fechaCompromiso) : ''}</div>` : '')}
     ${raw(L.safeUrl(x.enlace) ? h`<div class="h">Enlace: <a href="${L.safeUrl(x.enlace)}" target="_blank" rel="noopener noreferrer">${x.enlace}</a></div>` : '')}
     ${raw(x.anexos.map((a) => a.disponible ? h`<div class="h">📎 <button class="link" data-anexo="${a.id}" data-nombre="${a.nombre}">${a.nombre}</button> (${Math.round(a.size / 1024)} KB)</div>` : h`<div class="h">📎 ${a.nombre} — ${a.estado === 'pendiente_recuperacion' ? 'Archivo no disponible' : 'disponible solo para editores'}</div>`).join(''))}</li>`).join('');
@@ -241,6 +242,7 @@ function pintarDetalle(d) {
     <div class="acciones"><button class="btn" id="btnNotif">${notificaTramite(t.id) ? '🔔 Dejar de avisarme' : '🔕 Avisarme de este trámite'}</button>
       ${puedeEditar() ? raw((cierre ? '<button class="btn pri" id="btnReabrir">Reabrir</button>' : '<button class="btn pri" id="btnGest">Registrar gestión</button>') + '<button class="btn" id="btnEditar">Editar datos</button>') : ''}</div>
     <h3>Historial (${d.gestiones.length})</h3><ul class="hist">${raw(g)}</ul></div>`;
+  $('detCuerpo').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>confirmarEliminarGestion(d.gestiones.find(x=>x.id===b.dataset.delete),t)));
   $('stDet').onclick = () => { S.favs.has(t.id) ? S.favs.delete(t.id) : S.favs.add(t.id); store.set('pvdu.fav', [...S.favs]); pintarDetalle(d); render(); };
   $('btnNotif').onclick = () => alternarAvisoTramite(t.id).then(() => { pintarDetalle(d); render(); });
   if ($('btnGest')) $('btnGest').onclick = () => formGestion(t);
@@ -411,3 +413,12 @@ const m0 = /^#\/(favoritos|activos|gestiones|avisos|historico)/.exec(location.ha
 if (!cfg.API_URL) { S.loading = false; S.error = 'La aplicación aún no está configurada (falta API_URL en config.js). Consulte DEPLOYMENT.md.'; render(); }
 else if (!api.token && !cfg.CONSULTA_PUBLICA) { S.loading = false; render(); pedirCodigo(); }
 else cargar({ abrirHash: true });
+
+async function confirmarEliminarGestion(g,t) {
+  let preview;
+  try{preview=await api.call('gestion_eliminar_previa',{gestionId:g.id,expectedVersion:t.version});}catch(e){toast(errMsg(e),true);return;}
+  const op=L.nuevoOpId();
+  abrirDlg(h`<form class="dlg form" id="fEliminarGestion"><div class="dlg-head"><h2 id="dlgTitulo">Eliminar actualización</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div><strong>${t.nombre}</strong><blockquote>${g.texto}</blockquote><p>${preview.restaura?'Se recuperarán la situación, fecha y demás valores anteriores a esta actualización.':'Se retirará del historial. La situación actual del trámite se conserva.'}</p>${raw(preview.restaura?h`<details><summary>Ver situación anterior</summary><p>${preview.situacionAnterior||'Sin situación registrada'}</p></details>`:'')}<label>Motivo<textarea name="motivo" maxlength="500" required></textarea></label><div class="err-glob" role="alert"></div><div class="acciones"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn bad" type="submit">Eliminar actualización</button></div></form>`,{dirtyGuard:true});
+  const fm=$('fEliminarGestion');
+  fm.addEventListener('submit',async ev=>{ev.preventDefault();if(await enviar(fm,ev.submitter,()=>api.call('gestion_eliminar',{opId:op,gestionId:g.id,expectedVersion:t.version,motivo:fm.motivo.value}))){cerrarDlg(true);toast('Actualización eliminada.');await cargar({silencioso:true});await abrirDetalle(t.id);}});
+}
