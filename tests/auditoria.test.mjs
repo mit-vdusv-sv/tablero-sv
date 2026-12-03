@@ -53,7 +53,7 @@ test('edición sin cambios o inválida no inventa gestiones y consulta pública 
   assert.equal(b.call({action:'snapshot'}).data.auditoria,undefined);
 });
 
-test('novedades devuelve las diez últimas entradas reales, repetidas por trámite y también cerrados, sin huérfanos ni ocultos',()=>{
+test('novedades devuelve las diez últimas entradas reales, repetidas por trámite y también cerrados, sin huérfanos e incluyendo los antes ocultos',()=>{
   const {b,call,id}=init(), c=b.ctx;
   const closed=call({action:'tramite_crear',opId:'closed',nombre:'Cerrado',tematica:'Otros'}).data.id;
   const hidden=call({action:'tramite_crear',opId:'hidden',nombre:'Oculto',tematica:'Otros'}).data.id;
@@ -61,9 +61,12 @@ test('novedades devuelve las diez últimas entradas reales, repetidas por trámi
   b.sheets.PE_Tramites.data[t._row-1][c.HEADERS.PE_Tramites.indexOf('estado')]='Completado';
   b.sheets.PE_Tramites.data[h._row-1][c.HEADERS.PE_Tramites.indexOf('oculto_origen')]=1;
   for(let i=1;i<=12;i++)c.appendRow_('PE_Gestiones',{id:'g'+i,tramite_id:i===12?closed:id,fecha_registro_utc:`2026-12-${String(i).padStart(2,'0')}T12:00:00Z`,texto:'Cambio '+i,autor:'Equipo',tipo:'gestion'});
-  for(const tid of [hidden,'inexistente'])c.appendRow_('PE_Gestiones',{id:tid,tramite_id:tid,fecha_registro_utc:'2027-01-01T00:00:00Z',texto:'No publicar'});
+  for(const tid of ['inexistente'])c.appendRow_('PE_Gestiones',{id:tid,tramite_id:tid,fecha_registro_utc:'2027-01-01T00:00:00Z',texto:'No publicar'});
   const rows=call({action:'snapshot'}).data.novedades;
   assert.equal(rows.length,10); assert.equal(rows[0].id,'g12'); assert.equal(rows.at(-1).id,'g3');
   assert.equal(rows[0].nombre,'Cerrado'); assert.equal(rows[1].tramiteId,id); assert.equal(rows[2].tramiteId,id);
+  c.appendRow_('PE_Gestiones',{id:'nueva-antes-oculta',tramite_id:hidden,fecha_registro_utc:'2027-01-02T00:00:00Z',texto:'Ahora visible'});
+  assert.equal(call({action:'snapshot'}).data.novedades[0].tramiteId,hidden);
+  assert.equal(call({action:'snapshot'}).data.tramites.find(t=>t.id===hidden).oculto,false);
   assert.ok(rows.every(r=>!('token' in r)&&!('drive_file_id' in r)));
 });
