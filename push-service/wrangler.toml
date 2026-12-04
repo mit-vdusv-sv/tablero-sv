@@ -1,17 +1,18 @@
 name = "pizarra-vdu-push"
 main = "src/worker.js"
-compatibility_date = "2025-01-01"
+compatibility_date = "2026-12-01"
+account_id = "f00c90f4c4d84e0c6566877f0a039121"
+workers_dev = true
 
 [triggers]
-crons = ["*/30 * * * *"]   # cada 30 min (UTC); el filtro de horas/silencio usa America/Guayaquil dentro del código
+crons = ["*/2 * * * *"]
 
 [[kv_namespaces]]
 binding = "SUBS"
-id = "REEMPLAZAR_CON_ID_DEL_KV"      # wrangler kv namespace create SUBS
+id = "5f694a55823246da97c111783de59816"
 
 [vars]
-ALLOWED_ORIGIN = "https://USUARIO.github.io"   # SOLO el origen (sin /REPOSITORIO)
-APPS_SCRIPT_URL = "https://script.google.com/macros/s/REEMPLAZAR/exec"
-VAPID_SUBJECT = "mailto:REEMPLAZAR@correo.gob.ec"
-MAX_SUBS = "300"
-# Secretos (NO van aquí): wrangler secret put VAPID_PRIVATE_JWK / VAPID_PUBLIC_KEY / SERVICE_KEY
+ALLOWED_ORIGIN = "https://mit-vdusv-sv.github.io"
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbygFQpb1Vo_LRB7dfoYa3RvLnWzUnopsYwQIoCRu93RQ59nPHRFVPTmheCWUBYwAkaH/exec"
+VAPID_SUBJECT = "mailto:jdordonez@mit.gob.ec"
+MAX_SUBS = "100"
