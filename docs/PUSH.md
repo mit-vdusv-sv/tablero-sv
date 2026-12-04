@@ -1,23 +1,27 @@
-# Notificaciones push
+# Notificaciones solo de favoritos
 
-**Implementación propia, sin dependencias** (`push-service/src/webpush.js`): VAPID (RFC 8292, JWT ES256) + cifrado `aes128gcm` (RFC 8291) con WebCrypto. Verificada con el **vector de prueba oficial del RFC 8291** y con un descifrador independiente (`tests/push.test.mjs`). La pizarra de referencia no expone su implementación (no se pudo inspeccionar si usa push, ni cuál), así que no se reutiliza nada de ella.
+Servicio publicado: https://pizarra-vdu-push.pizarra-vdu-push.workers.dev
 
-## Flujo
-Usuario toca «Activar» (gesto explícito) → permiso del navegador → `PushManager.subscribe` → `POST /suscribir` (con sesión) → KV guarda la suscripción **por dispositivo** + preferencias + secreto propio. Desactivar: `/baja` + `unsubscribe()`.
-- **Preferencias**: vencidos, próximos (con anticipación en días), trámites sin actualización (umbral en días), nuevas gestiones, alcance (todos los activos / solo trámites elegidos / solo favoritos), silencio (por defecto 20:00–07:00) y hora mínima de envío (08:00), todo en **America/Guayaquil**. La app muestra qué trámites notifican en ese dispositivo (🔔 en la tarjeta y lista en el panel).
-- **Favoritos ≠ notificaciones**: los favoritos son locales del navegador (`localStorage`, no se sincronizan entre dispositivos); las notificaciones son una suscripción distinta, con su propia lista.
-- **Programadas**: cron cada 30 min en el Worker (no depende de la página abierta): pide `push_feed` a Apps Script con `SERVICE_KEY`, calcula avisos por suscripción y envía como máximo un aviso por tipo por día (digest). **Cerrados y ocultos excluidos.**
-- **Eventos**: al guardar una gestión, Apps Script avisa a `/evento` → se notifica a quienes sigan ese trámite (si `PUSH_URL` está configurada).
-- **Deduplicación**: clave `tipo:fecha` por suscripción con TTL 3 días (nuevas gestiones: por trámite y minuto).
-- **Expiradas**: respuestas 404/410 del servicio push borran la suscripción.
-- **Privacidad en pantalla bloqueada**: título «Pizarra VDU» y texto genérico («Tiene 2 compromisos vencidos»); sin nombres de trámite ni contenido. Al tocar: abre `#/tramite/ID` (si es uno) o `#/avisos`.
+## Funcionamiento
 
-## Requisitos y límites (documentar a los usuarios)
-- **Android (Chrome/Edge/Firefox)**: funciona desde el navegador o instalada. **iPhone/iPad (iOS/iPadOS ≥ 16.4)**: solo si la pizarra se **agrega a la pantalla de inicio** y se abre desde ese ícono. Navegadores sin Push API: no hay avisos.
-- Un **cambio de dominio** (p. ej. otro usuario/repositorio de GitHub) invalida las suscripciones: hay que **volver a activar** en cada dispositivo y actualizar `ALLOWED_ORIGIN`.
-- La entrega **no es a hora exacta** (cron de 30 min + estrategias de ahorro de batería del sistema).
-- El correo electrónico podría añadirse como canal adicional; no está implementado y no sustituye al push.
-- Límites: ~300 dispositivos (`MAX_SUBS`), plan gratuito de Cloudflare Workers/KV (revisar cuotas vigentes).
+- Cada dispositivo activa voluntariamente las notificaciones desde la campana. No se necesita clave de editor.
+- El alcance siempre es la lista de favoritos de ese navegador. Marcar o quitar estrellas sincroniza la suscripción. Una lista vacía no genera avisos.
+- Un cron de Cloudflare revisa la lectura pública de Google Sheets cada dos minutos. No necesita credenciales de Google ni la clave de servicio de Apps Script.
+- Los cambios de situación, datos, rectificaciones y reaperturas se detectan por la fecha de actualización del trámite. Si hay varios cambios entre revisiones, se avisa de la última actualización de cada trámite.
+- Los avisos programados de vencimiento y falta de actualización también se limitan a favoritos. Se excluyen los cerrados de estos recordatorios.
+- Los horarios se calculan en America/Guayaquil. Las actualizaciones recibidas durante el silencio quedan pendientes para después.
+- No se reenvía dos veces la misma actualización al mismo dispositivo. Las claves de deduplicación caducan después de tres días.
+- La pantalla bloqueada recibe un mensaje genérico. No se incluyen nombres de trámites ni documentos.
+- El botón Enviar prueba permite comprobar la entrega sin modificar ningún trámite.
 
-## Prueba de pantalla bloqueada — **PENDIENTE** (no ejecutada)
-Procedimiento: (1) activar en el teléfono; (2) bloquear la pantalla; (3) desde Apps Script, registrar una gestión de prueba en un trámite seguido (o ejecutar el cron con `wrangler dev --test-scheduled`); (4) verificar que llega la notificación con el teléfono bloqueado y la pestaña cerrada; (5) tocar y comprobar que abre el trámite; (6) repetir sin duplicados el mismo día; (7) desactivar y verificar que no llegan más. Repetir en Android e iOS (instalada).
+## Configuración y coste
+
+El Worker usa el plan gratuito, un espacio KV y un límite configurado de 100 suscripciones. El cron hace hasta 720 revisiones al día; sin suscripciones no lee Google Sheets ni escribe el cursor. El cursor se actualiza solo al cambiar la revisión de la pizarra. Suscripciones, preferencias, pendientes y entregas consumen escrituras KV. El plan gratuito tiene cuotas; no equivale a un servicio ilimitado.
+
+Las claves VAPID privadas están en los secretos del Worker y en un respaldo local privado fuera del repositorio. La configuración pública contiene solo la URL del servicio. Cada suscripción tiene un secreto propio para modificarla o desactivarla.
+
+## Activación y verificación
+
+Marque favoritos, abra la campana, pulse Activar para mis favoritos y acepte el permiso del navegador. Después pulse Enviar prueba.
+
+En iPhone/iPad, abra la pizarra desde su instalación en la pantalla de inicio. La prueba final de recepción con pantalla bloqueada debe completarse en el teléfono real del usuario; no se ha dado por verificada desde el escritorio.
