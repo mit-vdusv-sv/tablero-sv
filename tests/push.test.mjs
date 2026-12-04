@@ -41,25 +41,31 @@ test('VAPID: JWT ES256 verificable con la clave pública', async () => {
 const T = (d, h) => Date.parse(`${d}T00:00:00Z`) + (h + 5) * 3600e3; // hora local Guayaquil
 const feed = { hoy: '2026-12-03', compromisos: [{ id: 'a', dias: -2 }, { id: 'b', dias: 1 }, { id: 'c', dias: 9 }], sinActualizar: [{ id: 'a', diasSinGestion: 20 }, { id: 'd', diasSinGestion: 3 }] };
 test('avisos: vencidos, próximos y sin actualizar; cuerpo genérico; tap abre trámite o avisos', () => {
-  const r = avisosParaSuscripcion(feed, {}, T('2026-12-03', 10)); assert.deepEqual(r.map((x) => x.tipo), ['vencidos', 'proximos', 'sin_actualizar']);
+  const r = avisosParaSuscripcion(feed, {tramites:['a','b','c','d']}, T('2026-12-03', 10)); assert.deepEqual(r.map((x) => x.tipo), ['vencidos', 'proximos', 'sin_actualizar']);
   assert.equal(r[0].url, '#/tramite/a'); assert.ok(r.every((x) => x.title === 'Pizarra VDU' && !/[A-Z]{3}-\d/.test(x.body)));
-  assert.equal(avisosParaSuscripcion({ ...feed, compromisos: [{ id: 'a', dias: -1 }, { id: 'b', dias: -3 }] }, { proximos: false }, T('2026-12-03', 10))[0].url, '#/avisos');
+  assert.equal(avisosParaSuscripcion({ ...feed, compromisos: [{ id: 'a', dias: -1 }, { id: 'b', dias: -3 }] }, { proximos: false,tramites:['a','b'] }, T('2026-12-03', 10))[0].url, '#/avisos');
 });
 test('preferencias por trámite, anticipación y desactivar tipos', () => {
   assert.deepEqual(avisosParaSuscripcion(feed, { tramites: ['b'] }, T('2026-12-03', 10)).map((x) => x.tipo), ['proximos']);
   assert.deepEqual(avisosParaSuscripcion(feed, { vencidos: false, proximos: false, sinActualizar: false }, T('2026-12-03', 10)), []);
-  assert.ok(avisosParaSuscripcion(feed, { diasAnticipacion: 10 }, T('2026-12-03', 10)).some((x) => x.tipo === 'proximos' && x.ids.length === 2));
+  assert.ok(avisosParaSuscripcion(feed, { diasAnticipacion: 10,tramites:['a','b','c'] }, T('2026-12-03', 10)).some((x) => x.tipo === 'proximos' && x.ids.length === 2));
 });
 test('horario de silencio en America/Guayaquil y hora de envío', () => {
   assert.equal(enSilencio(normalizarPrefs({}), T('2026-12-03', 22)), true); assert.equal(enSilencio(normalizarPrefs({}), T('2026-12-03', 6)), true); assert.equal(enSilencio(normalizarPrefs({}), T('2026-12-03', 12)), false);
-  assert.deepEqual(avisosParaSuscripcion(feed, {}, T('2026-12-03', 23)), []);
+  assert.deepEqual(avisosParaSuscripcion(feed, {tramites:['a','b','c','d']}, T('2026-12-03', 23)), []);
   assert.equal(gyeDate(Date.parse('2026-12-04T03:00:00Z')), '2026-12-03', 'medianoche UTC aún es el día anterior en Ecuador');
 });
 test('deduplicación: la clave es estable en el mismo día y cambia al día siguiente', () => {
-  const a = avisosParaSuscripcion(feed, {}, T('2026-12-03', 9))[0].dedupKey, b = avisosParaSuscripcion(feed, {}, T('2026-12-03', 15))[0].dedupKey, c = avisosParaSuscripcion(feed, {}, T('2026-12-04', 9))[0].dedupKey;
+  const a = avisosParaSuscripcion(feed, {tramites:['a','b','c','d']}, T('2026-12-03', 9))[0].dedupKey, b = avisosParaSuscripcion(feed, {tramites:['a','b','c','d']}, T('2026-12-03', 15))[0].dedupKey, c = avisosParaSuscripcion(feed, {tramites:['a','b','c','d']}, T('2026-12-04', 9))[0].dedupKey;
   assert.equal(a, b); assert.notEqual(a, c);
 });
 test('nueva gestión respeta suscripción por trámite y silencio', () => {
   assert.equal(avisoNuevaGestion({ tramites: ['x'] }, 'y', T('2026-12-03', 10)), null); assert.equal(avisoNuevaGestion({}, 'y', T('2026-12-03', 22)), null);
-  assert.equal(avisoNuevaGestion({}, 'y', T('2026-12-03', 10)).url, '#/tramite/y'); assert.equal(avisoNuevaGestion({ nuevas: false }, 'y', T('2026-12-03', 10)), null);
+  assert.equal(avisoNuevaGestion({tramites:['y']}, 'y', T('2026-12-03', 10)).url, '#/tramite/y'); assert.equal(avisoNuevaGestion({ nuevas: false }, 'y', T('2026-12-03', 10)), null);
+});
+
+test('sin favoritos no hay avisos, ni siquiera con la antigua selección de todos',()=>{
+ for(const p of [{},{tramites:[]},{tramites:null}]){assert.deepEqual(avisosParaSuscripcion(feed,p,T('2026-12-03',10)),[]);assert.equal(avisoNuevaGestion(p,'a',T('2026-12-03',10)),null);}
+ assert.equal(avisoNuevaGestion({tramites:['a']},'b',T('2026-12-03',10)),null);
+ assert.ok(avisoNuevaGestion({tramites:['a']},'a',T('2026-12-03',10)));
 });
