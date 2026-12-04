@@ -46,7 +46,7 @@ function opcionesFiltros() {
   fill('fResponsable', 'Todos', L.distintos(S.tramites, 'responsable'), S.f.responsable); fill('fEstado', 'Todos', L.ESTADOS, S.f.estado);
 }
 const prefsPush = () => S.push?.prefs || null;
-const notificaTramite = (id) => !!S.push && (prefsPush().tramites === null || prefsPush().tramites?.includes(id));
+const notificaTramite = (id) => !!S.push && S.favs.has(id);
 
 function tarjeta(t) {
   const v = L.vencimiento(t, S.hoy, prefsPush()?.diasAnticipacion ?? 2), fav = S.favs.has(t.id);
@@ -109,7 +109,7 @@ $('lista').addEventListener('click', (e) => {
   const register = e.target.closest('[data-register]'); if (register) return formGestion(S.tramites.find(t=>t.id===register.dataset.register));
   const f = e.target.closest('[data-fav]'), o = e.target.closest('[data-open]');
   if (e.target.closest('#btnReintentar')) return cargar();
-  if (f) { const id = f.dataset.fav; S.favs.has(id) ? S.favs.delete(id) : S.favs.add(id); store.set('pvdu.fav', [...S.favs]); render(); }
+  if (f) { const id = f.dataset.fav; S.favs.has(id) ? S.favs.delete(id) : S.favs.add(id); guardarFavoritos(); render(); }
   else if (o) { location.hash = '#/tramite/' + encodeURIComponent(o.dataset.open); }
 });
 let qT; $('q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value; render(); }, 150); });
@@ -236,11 +236,11 @@ function pintarDetalle(d) {
       <dt>Próxima acción</dt><dd>${t.proximaAccion || '—'}${t.proximaResponsable ? ' (' + t.proximaResponsable + ')' : ''}</dd><dt>Compromiso</dt><dd>${t.fechaCompromiso ? L.fmtFecha(t.fechaCompromiso) : '—'} ${raw(t.fechaCompromiso ? `· ${L.esc(v.texto)}` : '')}</dd>
       <dt>Actualizado</dt><dd>${L.fmtRegistro(t.actualizadoEn)} · ${t.actualizadoPor || '—'}</dd>${cierre ? h`<dt>Cerrado</dt><dd>${L.fmtFecha(t.cerradoEn)}</dd>` : ''}</dl>
     <h3>Situación actual</h3><p class="sit-full">${t.situacion || '—'}</p>
-    <div class="acciones"><button class="btn" id="btnNotif">${notificaTramite(t.id) ? '🔔 Dejar de avisarme' : '🔕 Avisarme de este trámite'}</button>
+    <div class="acciones"><button class="btn" id="btnNotif">Notificaciones de favoritos</button>
       ${puedeEditar() ? raw((cierre ? '<button class="btn pri" id="btnReabrir">Reabrir</button>' : '<button class="btn pri" id="btnGest">Registrar gestión</button>') + '<button class="btn" id="btnEditar">Editar datos</button>') : ''}</div>
     <h3>Historial (${d.gestiones.length})</h3><ul class="hist">${raw(g)}</ul></div>`;
-  $('stDet').onclick = () => { S.favs.has(t.id) ? S.favs.delete(t.id) : S.favs.add(t.id); store.set('pvdu.fav', [...S.favs]); pintarDetalle(d); render(); };
-  $('btnNotif').onclick = () => alternarAvisoTramite(t.id).then(() => { pintarDetalle(d); render(); });
+  $('stDet').onclick = () => { S.favs.has(t.id) ? S.favs.delete(t.id) : S.favs.add(t.id); guardarFavoritos(); pintarDetalle(d); render(); };
+  $('btnNotif').onclick = () => panelPush();
   if ($('btnGest')) $('btnGest').onclick = () => formGestion(t);
   if ($('btnReabrir')) $('btnReabrir').onclick = () => formReabrir(t);
   if ($('btnEditar')) $('btnEditar').onclick = () => formEditar(t);
@@ -354,49 +354,53 @@ async function pushPost(path, body) {
   const r = await fetch(cfg.PUSH_URL.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new ApiError('push', j.error || 'No se pudo completar la operación de notificaciones'); return j;
 }
 async function activarPush(prefs) {
+  prefs={...prefs,tramites:[...S.favs]};
+  if(!S.favs.size)throw new ApiError('validacion','Marque al menos un trámite como favorito.');
   if (!cfg.PUSH_URL) throw new ApiError('config', 'El servicio de notificaciones no está configurado.');
   if (await Notification.requestPermission() !== 'granted') throw new ApiError('permiso', 'Permiso de notificaciones denegado. Actívelo en los ajustes del navegador.');
   const reg = await navigator.serviceWorker.ready, key = (await (await fetch(cfg.PUSH_URL.replace(/\/$/, '') + '/publica')).json()).vapidPublicKey;
-  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) });
-  const r = await pushPost('/suscribir', { token: api.token, subscription: sub.toJSON(), prefs });
+  let sub = await reg.pushManager.getSubscription();
+  if(sub && !S.push){await sub.unsubscribe();sub=null;}
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) });
+  const r = await pushPost('/suscribir', { subscription: sub.toJSON(), prefs, secret:S.push?.secret });
   S.push = { id: r.id, secret: r.secret || S.push?.secret, prefs: r.prefs }; store.set('pvdu.push', S.push);
 }
 async function desactivarPush() {
   try { if (S.push) await pushPost('/baja', { id: S.push.id, secret: S.push.secret }); } finally { try { const reg = await navigator.serviceWorker.ready; (await reg.pushManager.getSubscription())?.unsubscribe(); } catch { /* sin suscripción */ } S.push = null; store.set('pvdu.push', null); }
 }
-async function guardarPrefs(prefs) { const r = await pushPost('/preferencias', { id: S.push.id, secret: S.push.secret, prefs }); S.push.prefs = r.prefs; store.set('pvdu.push', S.push); }
-async function alternarAvisoTramite(id) {
-  try {
-    if (!S.push) { await activarPush({ tramites: [id] }); toast('Avisos activados para este trámite en este dispositivo.'); return; }
-    const p = { ...S.push.prefs }, lista = p.tramites === null ? S.tramites.filter(L.esActivo).map((t) => t.id) : [...p.tramites], i = lista.indexOf(id);
-    i >= 0 ? lista.splice(i, 1) : lista.push(id); p.tramites = lista; await guardarPrefs(p); toast(i >= 0 ? 'Ya no recibirá avisos de este trámite.' : 'Recibirá avisos de este trámite.');
-  } catch (e) { toast(errMsg(e), true); }
+async function guardarPrefs(prefs) { prefs={...prefs,tramites:[...S.favs]}; const r = await pushPost('/preferencias', { id: S.push.id, secret: S.push.secret, prefs }); S.push.prefs = r.prefs; store.set('pvdu.push', S.push); }
+let favoritosSync=Promise.resolve();
+function guardarFavoritos(){
+  store.set('pvdu.fav',[...S.favs]);
+  if(S.push&&cfg.PUSH_URL)favoritosSync=favoritosSync.catch(()=>{}).then(()=>S.push?guardarPrefs(S.push.prefs):null).catch(()=>toast('Favorito guardado. No se sincronizaron los avisos; abra la campana y vuelva a guardar.',true));
 }
+window.addEventListener('storage',e=>{if(e.key==='pvdu.fav'){S.favs=new Set(store.get('pvdu.fav',[]));if(S.push&&cfg.PUSH_URL)guardarFavoritos();render();}});
 function panelPush() {
   const p = S.push?.prefs, sup = pushSoportado();
-  const nombres = p ? (p.tramites === null ? ['Todos los trámites activos'] : p.tramites.map((id) => S.tramites.find((t) => t.id === id)?.nombre || id)) : [];
+  const nombres = [...S.favs].map(id=>S.tramites.find(t=>t.id===id)?.nombre||id);
   abrirDlg(h`<form class="dlg form" id="fPush"><div class="dlg-head"><h2 id="dlgTitulo">Notificaciones en este dispositivo</h2><button type="button" class="btn" data-cerrar>Cerrar</button></div>
     ${raw(!sup ? '<p class="hint">Este navegador no admite notificaciones push. En iPhone/iPad debe agregar la pizarra a la pantalla de inicio (Compartir → «Agregar a inicio») y abrirla desde allí.</p>' : '')}
     ${raw(sup && /iPad|iPhone/.test(navigator.userAgent) && !standalone() ? '<p class="hint">En iPhone/iPad las notificaciones solo funcionan si abre la pizarra desde el ícono de la pantalla de inicio.</p>' : '')}
-    <p>Estado: <strong>${S.push ? 'activadas' : 'desactivadas'}</strong>. Las notificaciones son <em>por dispositivo</em> y distintas de los favoritos (★), que solo ordenan su vista en este navegador.</p>
+    <p class="hint">Las actualizaciones se revisan cada 2 minutos.</p>
+    <p>Estado: <strong>${S.push ? 'activadas' : 'desactivadas'}</strong>. Solo recibirá avisos de sus favoritos en este dispositivo.</p>
     ${raw(S.push ? h`<fieldset><legend>Avisarme de</legend>
       <label class="chk"><input type="checkbox" name="vencidos" ${p.vencidos ? 'checked' : ''}> Compromisos vencidos</label><label class="chk"><input type="checkbox" name="proximos" ${p.proximos ? 'checked' : ''}> Compromisos próximos</label>
       <label class="chk"><input type="checkbox" name="sinActualizar" ${p.sinActualizar ? 'checked' : ''}> Trámites sin actualización</label><label class="chk"><input type="checkbox" name="nuevas" ${p.nuevas ? 'checked' : ''}> Nuevas gestiones</label></fieldset>
       <label>Anticipación (días)<input type="number" name="diasAnticipacion" min="0" max="30" value="${p.diasAnticipacion}"></label><label>Sin actualización desde (días)<input type="number" name="diasSinActualizar" min="1" max="365" value="${p.diasSinActualizar}"></label>
       <label>Silencio desde (hora Ecuador)<input type="number" name="silencioDesde" min="0" max="23" value="${p.silencioDesde}"></label><label>Silencio hasta<input type="number" name="silencioHasta" min="0" max="23" value="${p.silencioHasta}"></label>
       <label>No enviar antes de las (hora)<input type="number" name="horaEnvio" min="0" max="23" value="${p.horaEnvio}"></label>
-      <p><strong>Trámites que notifican en este dispositivo:</strong></p><ul>${raw(nombres.map((n) => `<li>${L.esc(n)}</li>`).join('') || '<li>Ninguno</li>')}</ul>
-      <div class="acciones"><button type="button" class="btn" id="pFav">Avisar solo de mis favoritos</button><button type="button" class="btn" id="pTodos">Avisar de todos los activos</button></div>` : '')}
+      <p><strong>Favoritos que notifican:</strong></p><ul>${raw(nombres.map((n) => `<li>${L.esc(n)}</li>`).join('') || '<li>Ninguno</li>')}</ul>
+      ` : '')}
     <div class="err-glob" role="alert"></div>
-    <div class="acciones">${raw(S.push ? '<button class="btn bad" type="button" id="pOff">Desactivar</button><button class="btn pri" type="submit">Guardar preferencias</button>' : sup ? '<button class="btn pri" type="button" id="pOn">Activar en este dispositivo</button>' : '')}</div>
+    <div class="acciones">${raw(S.push ? '<button class="btn bad" type="button" id="pOff">Desactivar</button><button class="btn" type="button" id="pTest">Enviar prueba</button><button class="btn pri" type="submit">Guardar preferencias</button>' : sup ? '<button class="btn pri" type="button" id="pOn">Activar para mis favoritos</button>' : '')}</div>
     </form>`);
   const fm = $('fPush');
+  if(!S.favs.size)fm.querySelector('.err-glob').textContent='Marque trámites con la estrella para recibir avisos.';
   const leer = () => ({ ...S.push.prefs, vencidos: fm.vencidos.checked, proximos: fm.proximos.checked, sinActualizar: fm.sinActualizar.checked, nuevas: fm.nuevas.checked, ...Object.fromEntries(['diasAnticipacion', 'diasSinActualizar', 'silencioDesde', 'silencioHasta', 'horaEnvio'].map((k) => [k, Number(fm[k].value)])) });
   const run = (fn, ok) => async (e) => { e.target.disabled = true; try { await fn(); toast(ok); panelPush(); render(); } catch (er) { toast(errMsg(er), true); e.target.disabled = false; } };
   if ($('pOn')) $('pOn').onclick = run(() => activarPush({}), 'Notificaciones activadas en este dispositivo.');
+  if($('pTest'))$('pTest').onclick=run(()=>pushPost('/prueba',{id:S.push.id,secret:S.push.secret}),'Notificación de prueba enviada.');
   if ($('pOff')) $('pOff').onclick = run(desactivarPush, 'Notificaciones desactivadas.');
-  if ($('pFav')) $('pFav').onclick = run(() => guardarPrefs({ ...leer(), tramites: [...S.favs] }), 'Recibirá avisos solo de sus favoritos.');
-  if ($('pTodos')) $('pTodos').onclick = run(() => guardarPrefs({ ...leer(), tramites: null }), 'Recibirá avisos de todos los trámites activos.');
   fm.addEventListener('submit', async (e) => { e.preventDefault(); if (!S.push) return; await run(() => guardarPrefs(leer()), 'Preferencias guardadas.')({ target: e.submitter }); });
 }
 
@@ -405,6 +409,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./service-worker.js').catch(() => { /* sin SW: la app sigue funcionando */ });
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.tipo === 'abrir') location.hash = e.data.hash; });
 }
+if(S.push&&cfg.PUSH_URL&&JSON.stringify([...(S.push.prefs?.tramites||[])].sort())!==JSON.stringify([...S.favs].sort()))guardarPrefs(S.push.prefs).catch(()=>toast('No se sincronizaron los favoritos para avisos. Abra la campana y guarde preferencias.',true));
 const m0 = /^#\/(favoritos|activos|gestiones|avisos|historico)/.exec(location.hash); if (m0) S.vista = m0[1];
 if (!cfg.API_URL) { S.loading = false; S.error = 'La aplicación aún no está configurada (falta API_URL en config.js). Consulte DEPLOYMENT.md.'; render(); }
 else if (!api.token && !cfg.CONSULTA_PUBLICA) { S.loading = false; render(); pedirCodigo(); }
