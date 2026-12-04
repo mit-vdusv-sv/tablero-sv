@@ -236,11 +236,10 @@ function pintarDetalle(d) {
       <dt>Próxima acción</dt><dd>${t.proximaAccion || '—'}${t.proximaResponsable ? ' (' + t.proximaResponsable + ')' : ''}</dd><dt>Compromiso</dt><dd>${t.fechaCompromiso ? L.fmtFecha(t.fechaCompromiso) : '—'} ${raw(t.fechaCompromiso ? `· ${L.esc(v.texto)}` : '')}</dd>
       <dt>Actualizado</dt><dd>${L.fmtRegistro(t.actualizadoEn)} · ${t.actualizadoPor || '—'}</dd>${cierre ? h`<dt>Cerrado</dt><dd>${L.fmtFecha(t.cerradoEn)}</dd>` : ''}</dl>
     <h3>Situación actual</h3><p class="sit-full">${t.situacion || '—'}</p>
-    <div class="acciones"><button class="btn" id="btnNotif">Notificaciones de favoritos</button>
+    <div class="acciones">
       ${puedeEditar() ? raw((cierre ? '<button class="btn pri" id="btnReabrir">Reabrir</button>' : '<button class="btn pri" id="btnGest">Registrar gestión</button>') + '<button class="btn" id="btnEditar">Editar datos</button>') : ''}</div>
     <h3>Historial (${d.gestiones.length})</h3><ul class="hist">${raw(g)}</ul></div>`;
   $('stDet').onclick = () => { S.favs.has(t.id) ? S.favs.delete(t.id) : S.favs.add(t.id); guardarFavoritos(); pintarDetalle(d); render(); };
-  $('btnNotif').onclick = () => panelPush();
   if ($('btnGest')) $('btnGest').onclick = () => formGestion(t);
   if ($('btnReabrir')) $('btnReabrir').onclick = () => formReabrir(t);
   if ($('btnEditar')) $('btnEditar').onclick = () => formEditar(t);
