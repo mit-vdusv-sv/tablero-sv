@@ -3,7 +3,7 @@ import { Api, ApiError, fileToBase64 } from './api.js';
 import { prepararImportacion, completarGestion, hashTexto } from './importaciones.js';
 
 const cfg = window.PIZARRA_CONFIG || {};
-const api = new Api(cfg.API_URL);
+const api = new Api(cfg.API_URL, globalThis.localStorage, cfg.PUSH_URL);
 const $ = (id) => document.getElementById(id);
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* almacenamiento no disponible */ } } };
 
@@ -381,7 +381,7 @@ function panelPush() {
   abrirDlg(h`<form class="dlg form" id="fPush"><div class="dlg-head"><h2 id="dlgTitulo">Notificaciones en este dispositivo</h2><button type="button" class="btn" data-cerrar>Cerrar</button></div>
     ${raw(!sup ? '<p class="hint">Este navegador no admite notificaciones push. En iPhone/iPad debe agregar la pizarra a la pantalla de inicio (Compartir → «Agregar a inicio») y abrirla desde allí.</p>' : '')}
     ${raw(sup && /iPad|iPhone/.test(navigator.userAgent) && !standalone() ? '<p class="hint">En iPhone/iPad las notificaciones solo funcionan si abre la pizarra desde el ícono de la pantalla de inicio.</p>' : '')}
-    <p class="hint">Las actualizaciones se revisan cada 2 minutos.</p>
+    <p class="hint">Las actualizaciones se notifican al guardar.</p>
     <p>Estado: <strong>${S.push ? 'activadas' : 'desactivadas'}</strong>. Solo recibirá avisos de sus favoritos en este dispositivo.</p>
     ${raw(S.push ? h`<fieldset><legend>Avisarme de</legend>
       <label class="chk"><input type="checkbox" name="vencidos" ${p.vencidos ? 'checked' : ''}> Compromisos vencidos</label><label class="chk"><input type="checkbox" name="proximos" ${p.proximos ? 'checked' : ''}> Compromisos próximos</label>

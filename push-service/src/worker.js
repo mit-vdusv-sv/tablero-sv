@@ -1,8 +1,9 @@
 // Cloudflare Worker: suscripciones Web Push, preferencias, eventos y recordatorios programados.
-// Publicado en Cloudflare. Comprobación final en teléfono real: pendiente del usuario.
+// Guardados confirmados por Google activan el envío; el cron sirve de respaldo.
 import { sendPush, b64u } from './webpush.js';
 import { avisosParaSuscripcion, avisoNuevaGestion, normalizarPrefs, gyeDate, enSilencio } from './reminders.js';
 
+const WRITE_ACTIONS = new Set(['tramite_crear','gestion_agregar','gestion_rectificar','tramite_actualizar','reabrir','tematica_guardar','importar_lote']);
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/, /^push\.services\.mozilla\.com$/];
 const json = (o, s, env, req) => new Response(JSON.stringify(o), { status: s || 200, headers: { 'Content-Type': 'application/json', ...cors(env, req) } });
 function cors(env, req) { const o = req?.headers.get('Origin'); return o && o === env.ALLOWED_ORIGIN ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', Vary: 'Origin' } : { Vary: 'Origin' }; }
@@ -32,14 +33,25 @@ async function entregar(env, key, sub, aviso, now) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
     try {
-      if (path === '/publica' && req.method === 'GET') return json({ vapidPublicKey: env.VAPID_PUBLIC_KEY, favoritesOnly:true, cadenceMinutes:2 }, 200, env, req);
+      if (path === '/publica' && req.method === 'GET') return json({ vapidPublicKey: env.VAPID_PUBLIC_KEY, favoritesOnly:true, cadenceMinutes:2, immediateUpdates:true }, 200, env, req);
       const origin = req.headers.get('Origin');
       // A partir de aquí: solo desde la app publicada (Origin exacto) y con límite de tasa
       if (origin !== env.ALLOWED_ORIGIN) return json({ ok: false, error: 'Origen no permitido' }, 403, env, req);
+      if(path==='/guardar' && req.method==='POST'){
+        if(!(await rateLimit(env,req,path,120,3600)))return json({ok:false,error:{code:'limite',message:'Demasiadas solicitudes. Reintente más tarde.'}},429,env,req);
+        const raw=await req.text();if(raw.length>1024*1024)return json({ok:false,error:{code:'validacion',message:'Solicitud demasiado grande.'}},413,env,req);
+        const body=JSON.parse(raw||'{}');
+        if(!WRITE_ACTIONS.has(body.action)||typeof body.token!=='string'||!body.token)return json({ok:false,error:{code:'auth',message:'Operación de edición no autorizada.'}},403,env,req);
+        // Google valida sesión, rol, versión e idempotencia. Nunca se notifica una escritura rechazada.
+        const upstream=await fetch(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:raw,signal:AbortSignal.timeout(45000)});
+        const result=await upstream.json();
+        if(result.ok)ctx.waitUntil(revisarFavoritos(env).catch(()=>console.error('Revisión tras guardado falló; cron reintentará.')));
+        return json(result,200,env,req);
+      }
       if (!(await rateLimit(env, req, path, 30, 3600))) return json({ ok: false, error: 'Demasiadas solicitudes' }, 429, env, req);
       const raw = await req.text(); if (raw.length > 4096) return json({ ok: false, error: 'Solicitud demasiado grande' }, 413, env, req);
       const b = JSON.parse(raw || '{}');

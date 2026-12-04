@@ -25,3 +25,14 @@ test('revisión entrega push cifrado solo al favorito y deduplica la misma actua
  const original=globalThis.fetch, requests=[];globalThis.fetch=async(u,o)=>{requests.push({url:String(u),body:o.body});return new Response(null,{status:201});};
  try{const snap={rev:'1',tramites:[{id:'a',actualizadoEn:'2026-12-04T15:00:00Z',ultimaGestion:'2026-12-04',estado:'En ejecución'},{id:'b',actualizadoEn:'2026-12-04T15:01:00Z',ultimaGestion:'2026-12-04',estado:'En ejecución'}]};await revisarFavoritos(e,Date.parse('2026-12-04T15:02:00Z'),async()=>snap);assert.equal(requests.length,1);assert.ok(requests[0].body.byteLength>0);await revisarFavoritos(e,Date.parse('2026-12-04T15:04:00Z'),async()=>snap);assert.equal(requests.length,1);const saved=await e.SUBS.get('sub:persona','json');saved.prefs.tramites=[];await e.SUBS.put('sub:persona',JSON.stringify(saved));snap.rev='2';snap.tramites[0].actualizadoEn='2026-12-04T15:05:00Z';await revisarFavoritos(e,Date.parse('2026-12-04T15:06:00Z'),async()=>snap);assert.equal(requests.length,1);}finally{globalThis.fetch=original;}
 });
+
+test('solo un guardado confirmado activa la revisión inmediata',async()=>{
+ const e=env();e.APPS_SCRIPT_URL='https://google.example/exec';const original=globalThis.fetch,tasks=[];let ok=true,calls=0;
+ globalThis.fetch=async(url,opts)=>{calls++;assert.equal(String(url),e.APPS_SCRIPT_URL);assert.equal(JSON.parse(opts.body).token,'session-test');return Response.json(ok?{ok:true,data:{gestionId:'g'}}:{ok:false,error:{code:'conflicto'}});};
+ try{const ctx={waitUntil:p=>tasks.push(p)};
+ let r=await worker.fetch(req('/guardar',{action:'gestion_agregar',token:'session-test'}),e,ctx);assert.equal((await r.json()).data.gestionId,'g');assert.equal(tasks.length,1);await Promise.all(tasks);
+ ok=false;r=await worker.fetch(req('/guardar',{action:'gestion_rectificar',token:'session-test'}),e,ctx);assert.equal((await r.json()).error.code,'conflicto');assert.equal(tasks.length,1);
+ for(const b of [{action:'login',token:'x'},{action:'gestion_agregar'}])assert.equal((await worker.fetch(req('/guardar',b),e,ctx)).status,403);
+ assert.equal(calls,2);
+ }finally{globalThis.fetch=original;}
+});
