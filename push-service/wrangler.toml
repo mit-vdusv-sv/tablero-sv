@@ -5,7 +5,7 @@ account_id = "f00c90f4c4d84e0c6566877f0a039121"
 workers_dev = true
 
 [triggers]
-crons = ["*/2 * * * *"]
+crons = ["*/10 * * * *"]
 
 [[kv_namespaces]]
 binding = "SUBS"
