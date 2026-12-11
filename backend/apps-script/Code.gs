@@ -101,7 +101,7 @@ function auditarFila_(tabla, before, after) {
 }
 function registrarEdicionEnHistorial_(t, cambios, ed, opId) {
   if (!cambios.length) return;
-  appendRow_('PE_Gestiones', {id:uid_(), tramite_id:t.id, tipo:'edicion', texto:'Edición de datos del trámite:\n' + cambios.join('\n'), fecha_gestion:todayGye_(), fecha_registro_utc:nowUtc_(), fecha_envio:'', autor:ed.nombre, departamento:'', estado_resultante:t.estado, proxima_accion:t.proxima_accion, proxima_responsable:t.proxima_responsable, fecha_compromiso:t.fecha_compromiso, enlace:'', es_creacion:0, origen:'Edición de datos', op_id:opId, rectifica_id:''});
+  appendRow_('PE_Gestiones', {id:uid_(), tramite_id:t.id, tipo:'edicion', texto:'Edición de datos del trámite:\n' + cambios.join('\n'), fecha_gestion:todayGye_(), fecha_registro_utc:nowUtc_(), fecha_envio:'', autor:ed.personaActualiza || ed.nombre, departamento:'', estado_resultante:t.estado, proxima_accion:t.proxima_accion, proxima_responsable:t.proxima_responsable, fecha_compromiso:t.fecha_compromiso, enlace:'', es_creacion:0, origen:'Edición de datos', op_id:opId, rectifica_id:''});
 }
 
 /** Compara con la última instantánea: también detecta pegados de varias celdas y filas eliminadas. */
@@ -284,13 +284,13 @@ function agregarGestion_(b, ed) {
     if (b.avance !== undefined && b.avance !== null && b.avance !== '') { av = Number(b.avance); if (!(av >= 0 && av <= 100)) throw err_('validacion', 'El avance debe estar entre 0 y 100'); }
     var disponibles = readAll_('PE_Anexos');
     anexos.forEach(function (aid, i) { if (anexos.indexOf(aid) !== i || !disponibles.some(function (a) { return a.id === aid && a.drive_file_id; })) throw err_('validacion', 'Anexo inválido o duplicado'); });
-    appendRow_('PE_Gestiones', { id: gid, tramite_id: t.id, tipo: 'gestion', texto: texto, fecha_gestion: fg, fecha_registro_utc: now, fecha_envio: fe, autor: ed.nombre, departamento: departamento,
+    appendRow_('PE_Gestiones', { id: gid, tramite_id: t.id, tipo: 'gestion', texto: texto, fecha_gestion: fg, fecha_registro_utc: now, fecha_envio: fe, autor: ed.personaActualiza || ed.nombre, departamento: departamento,
       estado_resultante: estado, proxima_accion: pa, proxima_responsable: pr, fecha_compromiso: fc,
       enlace: enlace, es_creacion: 0, origen: b.origen === 'importado_ia' ? 'Importado con asistencia de IA' : 'Registro manual', op_id: b.opId, rectifica_id: '' });
     anexos.forEach(function (aid) { var a = readAll_('PE_Anexos').filter(function (x) { return x.id === aid; })[0]; if (!a) throw err_('validacion', 'Anexo desconocido ' + aid); appendRow_('PE_AnexoRelaciones', { anexo_id: aid, gestion_id: gid, tramite_id: t.id }); if (a.estado_migracion === 'subido_sin_vincular') { a.estado_migracion = 'vinculado'; updateRow_('PE_Anexos', a._row, a); } });
     var nv = Number(t.version) + 1;
     t.estado = estado; t.situacion_actual = texto; t.proxima_accion = pa; t.proxima_responsable = pr; t.fecha_compromiso = fc;
-    t.ultima_gestion_fecha = fg; t.actualizado_en = now; t.actualizado_por = ed.nombre; t.version = nv; t.cerrado_en = estado === 'Completado' ? todayGye_() : '';
+    t.ultima_gestion_fecha = fg; t.actualizado_en = now; t.actualizado_por = ed.personaActualiza || ed.nombre; t.version = nv; t.cerrado_en = estado === 'Completado' ? todayGye_() : '';
     if (av !== undefined) t.avance = av;
     updateRow_('PE_Tramites', t._row, t); notifyPush_({ tipo: 'nueva_gestion', tramiteId: t.id });
     return { ok: true, gestionId: gid, version: nv };
@@ -301,9 +301,9 @@ function rectificarGestion_(b, ed) {
   return withOp_(b.opId, 'gestion_rectificar', ed, function () {
     var g = gestionesActivas_().filter(function (x) { return x.id === b.gestionId; })[0]; if (!g) throw err_('no_encontrado', 'Gestión no existe');
     var t = findTramite_(g.tramite_id), gid = uid_(), now = nowUtc_();
-    appendRow_('PE_Gestiones', { id: gid, tramite_id: t.id, tipo: 'rectificacion', texto: str_(b.texto, 4000, true, 'texto rectificado') + '\n[Motivo: ' + str_(b.motivo, 500, true, 'motivo') + ']', fecha_gestion: todayGye_(), fecha_registro_utc: now, fecha_envio: '', autor: ed.nombre,
+    appendRow_('PE_Gestiones', { id: gid, tramite_id: t.id, tipo: 'rectificacion', texto: str_(b.texto, 4000, true, 'texto rectificado') + '\n[Motivo: ' + str_(b.motivo, 500, true, 'motivo') + ']', fecha_gestion: todayGye_(), fecha_registro_utc: now, fecha_envio: '', autor: ed.personaActualiza || ed.nombre,
       departamento: g.departamento, estado_resultante: t.estado, proxima_accion: '', proxima_responsable: '', fecha_compromiso: '', enlace: '', es_creacion: 0, origen: 'Rectificación', op_id: b.opId, rectifica_id: g.id });
-    t.version = Number(t.version) + 1; t.actualizado_en = now; t.actualizado_por = ed.nombre; updateRow_('PE_Tramites', t._row, t);
+    t.version = Number(t.version) + 1; t.actualizado_en = now; t.actualizado_por = ed.personaActualiza || ed.nombre; updateRow_('PE_Tramites', t._row, t);
     return { ok: true, gestionId: gid, version: t.version };
   });
 }
@@ -319,7 +319,7 @@ function actualizarTramite_(b, ed) { // temática, nombre, responsable, avance (
     var labels={nombre:'Nombre',tematica:'Temática',responsable:'Responsable',avance:'Avance'};
     var cambios=Object.keys(labels).filter(function(k){return String(antes[k])!==String(t[k]);}).map(function(k){return labels[k]+': '+(antes[k] === '' ? 'No reportado' : antes[k])+' → '+(t[k] === '' ? 'No reportado' : t[k]);});
     if (!cambios.length) return {ok:true,version:Number(t.version),sinCambios:true};
-    t.version = Number(t.version) + 1; t.actualizado_en = nowUtc_(); t.actualizado_por = ed.nombre; updateRow_('PE_Tramites', t._row, t);
+    t.version = Number(t.version) + 1; t.actualizado_en = nowUtc_(); t.actualizado_por = ed.personaActualiza || ed.nombre; updateRow_('PE_Tramites', t._row, t);
     registrarEdicionEnHistorial_(t,cambios,ed,b.opId);
     return { ok: true, version: t.version };
   });
@@ -330,9 +330,9 @@ function reabrir_(b, ed) {
     var t = findTramite_(b.id); checkVersion_(t, b.expectedVersion); if (t.estado !== 'Completado') throw err_('validacion', 'El trámite no está cerrado');
     var nuevo = str_(b.estado || 'En ejecución', 30, true, 'estado'); if (ESTADOS.indexOf(nuevo) < 0 || nuevo === 'Completado') throw err_('validacion', 'Estado de reapertura no válido');
     var now = nowUtc_();
-    appendRow_('PE_Gestiones', { id: uid_(), tramite_id: t.id, tipo: 'reapertura', texto: 'Reapertura. Motivo: ' + str_(b.motivo, 500, true, 'motivo'), fecha_gestion: todayGye_(), fecha_registro_utc: now, fecha_envio: '', autor: ed.nombre, departamento: '', estado_resultante: nuevo,
+    appendRow_('PE_Gestiones', { id: uid_(), tramite_id: t.id, tipo: 'reapertura', texto: 'Reapertura. Motivo: ' + str_(b.motivo, 500, true, 'motivo'), fecha_gestion: todayGye_(), fecha_registro_utc: now, fecha_envio: '', autor: ed.personaActualiza || ed.nombre, departamento: '', estado_resultante: nuevo,
       proxima_accion: '', proxima_responsable: '', fecha_compromiso: '', enlace: '', es_creacion: 0, origen: 'Reapertura', op_id: b.opId, rectifica_id: '' });
-    t.estado = nuevo; t.cerrado_en = ''; t.version = Number(t.version) + 1; t.actualizado_en = now; t.actualizado_por = ed.nombre; updateRow_('PE_Tramites', t._row, t);
+    t.estado = nuevo; t.cerrado_en = ''; t.version = Number(t.version) + 1; t.actualizado_en = now; t.actualizado_por = ed.personaActualiza || ed.nombre; updateRow_('PE_Tramites', t._row, t);
     return { ok: true, version: t.version };
   });
 }
@@ -384,7 +384,7 @@ function importarLote_(b, ed) {
       catch (e) { res.fallidos.push({ fila: i, error: String(e.message) }); }
     });
     if (buf.length) {
-      var previousContext=AUDIT_CONTEXT_; AUDIT_CONTEXT_={autor:ed.nombre,accion:'importar_lote',origen:'Importación'};
+      var previousContext=AUDIT_CONTEXT_; AUDIT_CONTEXT_={autor:ed.personaActualiza || ed.nombre,accion:'importar_lote',origen:'Importación'};
       try { buf.forEach(function(vals){var row={}; HEADERS[tabla].forEach(function(k,i){row[k]=unsafe_(vals[i]);}); appendRow_(tabla,row);}); }
       finally {AUDIT_CONTEXT_=previousContext;}
     }
@@ -430,6 +430,7 @@ function doPost(e) {
     if (prop_('CONSULTA_PUBLICA') === '1' && !b.token && a === 'detalle') return out_({ ok: true, data: detail_(str_(b.id, 100, true, 'id'), 'consulta') });
     var minRole = { acceso_cambiar_clave: 'admin', whoami: 'consulta', snapshot: 'consulta', detalle: 'consulta', anexo_get: 'consulta', tematica_guardar: 'admin', importar_lote: 'admin' }[a] || 'editor';
     var ed = auth_(b.token, minRole), data;
+    if (b.personaActualiza !== undefined) ed.personaActualiza = str_(b.personaActualiza,120,true,'persona que actualiza');
     switch (a) {
       case 'acceso_cambiar_clave': data = cambiarClaveAdministrador_(b, ed); break;
       case 'whoami': data = { nombre: ed.nombre, rol: ed.rol }; break;

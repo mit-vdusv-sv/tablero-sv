@@ -129,7 +129,7 @@ function formImportar() {
   let rows = null, guardando = false;
   const saved = new Set(), uploaded = new Map(), versions = new Map();
   abrirDlg(h`<form class="dlg form" id="fImportar"><div class="dlg-head"><h2 id="dlgTitulo">Importar gestiones</h2><button class="btn" type="button" data-cerrar>Cancelar</button></div>
-    <p class="hint">Revise las gestiones antes de confirmar la importación.</p>
+    <p class="hint">Revise las gestiones antes de confirmar la importación.</p><label>Persona que actualiza<input name="personaActualiza" required maxlength="120" autocomplete="name" placeholder="Nombre y apellido"></label>
     <button class="btn" type="button" id="exportCatalog">Descargar catálogo para ChatGPT</button>
     <label>Archivo de gestiones (JSON, máximo 2 MB)<input name="json" type="file" accept=".json,application/json" required></label>
     <label>Documentos mencionados en el JSON<input name="archivos" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx"></label>
@@ -151,12 +151,12 @@ function formImportar() {
       const file = fm.json.files[0]; if (!file || file.size > 2 * 1024 * 1024) throw new Error('Seleccione un JSON de hasta 2 MB.');
       const candidates = await prepararImportacion(JSON.parse(await file.text()), S.tramites, [...fm.archivos.files]);
       rows = candidates;
-      $('importPreview').innerHTML = rows.map((r, i) => h`<section class="card"><h3>${i + 1}. ${r.nombre}</h3><p class="sit-full">${r.data.texto}</p><p>Fecha de gestión: ${r.data.fechaGestion}</p><dl class="kv">${raw(['estado','proximaAccion','proximaResponsable','fechaCompromiso','avance'].map(k => h`<dt>${({estado:'Estado',proximaAccion:'Próxima acción',proximaResponsable:'Responsable',fechaCompromiso:'Compromiso',avance:'Avance'})[k]}</dt><dd>${r.before[k] ?? 'No reportado'} → ${r.after[k] ?? 'No reportado'}</dd>`).join(''))}</dl><p>Departamento: ${r.data.departamento || '—'} · Envío: ${r.data.fechaEnvio || '—'}</p><p>Enlace: ${r.data.enlace || '—'}</p><p>Anexos: ${r.anexos.map(f => f.name).join(', ') || 'Ninguno'}</p></section>`).join('');
+      $('importPreview').innerHTML = rows.map((r, i) => h`<section class="card"><h3>${i + 1}. ${r.nombre}</h3><p class="sit-full">${r.data.texto}</p><p>Fecha de gestión: ${r.data.fechaGestion}</p><dl class="kv">${raw(['estado','proximaAccion','proximaResponsable','fechaCompromiso','avance'].map(k => h`<dt>${({estado:'Estado',proximaAccion:'Próxima acción',proximaResponsable:'Responsable',fechaCompromiso:'Compromiso',avance:'Avance'})[k]}</dt><dd>${r.before[k] ?? 'No reportado'} → ${r.after[k] ?? 'No reportado'}</dd>`).join(''))}</dl><p>Departamento: ${r.data.departamento || '—'}</p><p>Enlace: ${r.data.enlace || '—'}</p><p>Anexos: ${r.anexos.map(f => f.name).join(', ') || 'Ninguno'}</p></section>`).join('');
       $('saveImport').disabled = false; S.dirty = true;
     } catch (error) { fm.querySelector('.err-glob').textContent = error.message; }
   };
   fm.onsubmit = async ev => {
-    ev.preventDefault(); if (!rows || guardando || !fm.confirmo.checked) return;
+    ev.preventDefault(); if (!rows || guardando || !fm.confirmo.checked) return; if(!fm.personaActualiza.value.trim()){fm.querySelector('.err-glob').textContent='Indique la persona que actualiza.';fm.personaActualiza.focus();return;}
     guardando = true; fm.querySelector('.err-glob').textContent = '';
     const controls = [...fm.querySelectorAll('input,button')]; controls.forEach(c => c.disabled = true);
     const preventClose = e => e.preventDefault(); dlg.addEventListener('cancel', preventClose);
@@ -176,7 +176,7 @@ function formImportar() {
           ids.push(uploaded.get(fileOp));
         }
         const id = row.data.tramiteId;
-        const result = await api.call('gestion_agregar', completarGestion(row, ids, versions.get(id) ?? row.before.version));
+        const result = await api.call('gestion_agregar', {...completarGestion(row, ids, versions.get(id) ?? row.before.version),personaActualiza:fm.personaActualiza.value.trim()});
         versions.set(id, result.version); saved.add(row.opId);
       }
       S.dirty = false; cerrarDlg(true); toast('Gestiones registradas en la línea de tiempo.');
@@ -225,7 +225,7 @@ async function abrirDetalle(id, { desdeHash = false } = {}) {
 }
 function pintarDetalle(d) {
   const t = d.tramite, v = L.vencimiento(t, S.hoy), cierre = t.estado === 'Completado';
-  const g = d.gestiones.map((x) => h`<li><div class="h">${raw(x.tipo !== 'gestion' ? h`<span class="tag">${{ creacion: 'Alta', rectificacion: 'Rectificación', reapertura: 'Reapertura' }[x.tipo] || x.tipo}</span>` : '')}Gestión: ${L.fmtFecha(x.fechaGestion)}${x.fechaEnvio ? ' · Envío: ' + L.fmtFecha(x.fechaEnvio) : ''} · Registro: ${L.fmtRegistro(x.fechaRegistro)} · ${x.autor}${x.departamento ? ' (' + x.departamento + ')' : ''}</div>
+  const g = d.gestiones.map((x) => h`<li><div class="h">${raw(x.tipo !== 'gestion' ? h`<span class="tag">${{ creacion: 'Alta', rectificacion: 'Rectificación', reapertura: 'Reapertura' }[x.tipo] || x.tipo}</span>` : '')}Gestión: ${L.fmtFecha(x.fechaGestion)} · Registro: ${L.fmtRegistro(x.fechaRegistro)} · ${x.autor}${x.departamento ? ' (' + x.departamento + ')' : ''}</div>
     <p>${x.texto}</p><div class="h">Estado: <span class="est ${L.claseEstado(x.estado)}">${x.estado || '—'}</span> ${raw(puedeEditar() && (x.tipo === 'gestion' || x.tipo === 'creacion' || x.tipo === 'rectificacion') ? h`<button class="link" data-rect="${x.id}">Rectificar</button>` : '')}</div>
     ${raw(x.proximaAccion || x.fechaCompromiso ? h`<div class="h">Compromiso: ${x.proximaAccion || '—'}${x.proximaResponsable ? ' → ' + x.proximaResponsable : ''}${x.fechaCompromiso ? ' · para el ' + L.fmtFecha(x.fechaCompromiso) : ''}</div>` : '')}
     ${raw(L.safeUrl(x.enlace) ? h`<div class="h">Enlace: <a href="${L.safeUrl(x.enlace)}" target="_blank" rel="noopener noreferrer">${x.enlace}</a></div>` : '')}
@@ -279,7 +279,7 @@ function formGestion(t) {
       : h`<label>Trámite<select name="tramite" required><option value="">Seleccione…</option>${raw(abierto.map((x) => h`<option value="${x.id}">${x.nombre}</option>`).join(''))}</select></label>`)}
     <label>Gestión realizada<textarea name="texto" rows="4" required maxlength="4000"></textarea></label>
     <label>Fecha de la gestión<input type="date" name="fechaGestion" value="${S.hoy}" required></label>
-    <label>Fecha de envío (si aplica)<input type="date" name="fechaEnvio"></label>
+    <label>Persona que actualiza<input name="personaActualiza" required maxlength="120" autocomplete="name" placeholder="Nombre y apellido"></label>
     <label>Departamento<select name="departamento"><option value="">—</option>${raw(L.DEPARTAMENTOS.map((d) => `<option>${L.esc(d)}</option>`).join(''))}</select></label>
     <label>Estado<select name="estado">${raw(L.ESTADOS.map((x) => `<option${t?.estado === x ? ' selected' : ''}>${L.esc(x)}</option>`).join(''))}</select></label>
     <label>Próxima acción<input name="proximaAccion" maxlength="1000" value="${t?.proximaAccion ?? ''}"></label>
@@ -292,7 +292,7 @@ function formGestion(t) {
   const fm = dlg.querySelector('form');
   fm.addEventListener('submit', async (ev) => {
     ev.preventDefault(); const d = Object.fromEntries(new FormData(fm).entries()), files = [...fm.archivos.files];
-    const tr = S.tramites.find((x) => x.id === d.tramite), e = L.validarGestion(d); if (!tr) e.tramite = 'Seleccione un trámite.';
+    const tr = S.tramites.find((x) => x.id === d.tramite), e = L.validarGestion(d); if (!d.personaActualiza?.trim()) e.personaActualiza = 'Indique su nombre.'; if (!tr) e.tramite = 'Seleccione un trámite.';
     for (const f of files) { const m = L.validarArchivo(f); if (m) e.archivos = m; }
     if (Object.keys(e).length) return mostrarErrores(fm, e);
     mostrarErrores(fm, {});
@@ -300,7 +300,7 @@ function formGestion(t) {
       const ids = [];
       for (const [i, f] of files.entries()) { const k = f.name + f.size + f.lastModified; // si la gestión falla, los archivos ya subidos se reutilizan al reintentar
         if (!subidos.has(k)) { const r = await api.call('anexo_subir', { opId: `${op}-f${i}`, nombre: f.name, mime: f.type, base64: await fileToBase64(f) }, { timeoutMs: 120000 }); subidos.set(k, r.anexoId); } ids.push(subidos.get(k)); }
-      await api.call('gestion_agregar', { opId: op, tramiteId: tr.id, expectedVersion: tr.version, texto: d.texto, fechaGestion: d.fechaGestion, fechaEnvio: d.fechaEnvio, departamento: d.departamento, estado: d.estado, proximaAccion: d.proximaAccion, proximaResponsable: d.proximaResponsable, fechaCompromiso: d.fechaCompromiso, avance: d.avance, enlace: d.enlace, anexos: ids });
+      await api.call('gestion_agregar', { opId: op, tramiteId: tr.id, expectedVersion: tr.version, texto: d.texto, fechaGestion: d.fechaGestion, personaActualiza: d.personaActualiza.trim(), departamento: d.departamento, estado: d.estado, proximaAccion: d.proximaAccion, proximaResponsable: d.proximaResponsable, fechaCompromiso: d.fechaCompromiso, avance: d.avance, enlace: d.enlace, anexos: ids });
     });
     if (ok) { const eraDetalle = location.hash.startsWith('#/tramite/'); cerrarDlg(true); toast('Gestión guardada.'); await cargar({ silencioso: true }); if (eraDetalle) location.hash = '#/tramite/' + encodeURIComponent(tr.id); }
   });
@@ -339,10 +339,10 @@ function formRectificar(g, t) {
   const op = L.nuevoOpId();
   abrirDlg(h`<form class="dlg form"><div class="dlg-head"><h2 id="dlgTitulo">Rectificar gestión</h2><button type="button" class="btn" data-cerrar>Cancelar</button></div>
     <p class="hint">La gestión original no se borra: se agrega una rectificación al historial.</p><blockquote>${g.texto}</blockquote>
-    <label>Texto corregido<textarea name="texto" rows="4" required maxlength="3500"></textarea></label><label>Motivo<input name="motivo" required maxlength="500"></label><div class="err-glob" role="alert"></div>
+    <label>Persona que actualiza<input name="personaActualiza" required maxlength="120" autocomplete="name" placeholder="Nombre y apellido"></label><label>Texto corregido<textarea name="texto" rows="4" required maxlength="3500"></textarea></label><label>Motivo<input name="motivo" required maxlength="500"></label><div class="err-glob" role="alert"></div>
     <div class="acciones"><button class="btn pri" type="submit">Registrar rectificación</button></div></form>`, { dirtyGuard: true });
   const fm = dlg.querySelector('form'); fm.addEventListener('submit', async (ev) => { ev.preventDefault(); if (!fm.texto.value.trim() || !fm.motivo.value.trim()) return toast('Complete el texto y el motivo.', true);
-    if (await enviar(fm, ev.submitter, () => api.call('gestion_rectificar', { opId: op, gestionId: g.id, texto: fm.texto.value, motivo: fm.motivo.value }))) { cerrarDlg(true); toast('Rectificación registrada.'); await cargar({ silencioso: true }); location.hash = '#/tramite/' + encodeURIComponent(t.id); } });
+    if (await enviar(fm, ev.submitter, () => api.call('gestion_rectificar', { opId: op, gestionId: g.id, personaActualiza:fm.personaActualiza.value.trim(), texto: fm.texto.value, motivo: fm.motivo.value }))) { cerrarDlg(true); toast('Rectificación registrada.'); await cargar({ silencioso: true }); location.hash = '#/tramite/' + encodeURIComponent(t.id); } });
 }
 
 /* ---------- notificaciones push ---------- */
